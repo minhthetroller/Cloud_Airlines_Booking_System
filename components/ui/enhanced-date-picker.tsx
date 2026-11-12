@@ -13,16 +13,39 @@ interface EnhancedDatePickerProps {
   selected?: Date
   onSelect: (date: Date | undefined) => void
   disabled?: (date: Date) => boolean
+  // Range of the year dropdown, by default the last 100 years up to the current one
+  fromYear?: number
+  toYear?: number
 }
 
-export function EnhancedDatePicker({ selected, onSelect, disabled }: EnhancedDatePickerProps) {
-  const [isOpen, setIsOpen] = useState(false)
-  const [month, setMonth] = useState<number>(selected ? selected.getMonth() : new Date().getMonth())
-  const [year, setYear] = useState<number>(selected ? selected.getFullYear() : new Date().getFullYear())
-
-  // Generate years (100 years back from current year)
+export function EnhancedDatePicker({ selected, onSelect, disabled, fromYear, toYear }: EnhancedDatePickerProps) {
   const currentYear = new Date().getFullYear()
-  const years = Array.from({ length: 100 }, (_, i) => currentYear - 99 + i)
+  const firstYear = fromYear ?? currentYear - 99
+  const lastYear = toYear ?? currentYear
+
+  // Month shown when the calendar opens: the selected date, otherwise today within the year range
+  const initialView = () => {
+    const date = selected ?? new Date()
+    return { month: date.getMonth(), year: Math.min(Math.max(date.getFullYear(), firstYear), lastYear) }
+  }
+
+  const [isOpen, setIsOpen] = useState(false)
+  const [month, setMonth] = useState<number>(() => initialView().month)
+  const [year, setYear] = useState<number>(() => initialView().year)
+
+  // Generate years
+  const years = Array.from({ length: lastYear - firstYear + 1 }, (_, i) => firstYear + i)
+
+  // The same picker is reused for different values (e.g. one per passenger), so the calendar
+  // goes back to the current value every time it is opened
+  const handleOpenChange = (open: boolean) => {
+    if (open) {
+      const view = initialView()
+      setMonth(view.month)
+      setYear(view.year)
+    }
+    setIsOpen(open)
+  }
 
   // Generate months
   const months = [
@@ -54,7 +77,7 @@ export function EnhancedDatePicker({ selected, onSelect, disabled }: EnhancedDat
   }
 
   return (
-    <Popover open={isOpen} onOpenChange={setIsOpen}>
+    <Popover open={isOpen} onOpenChange={handleOpenChange}>
       <PopoverTrigger asChild>
         <Button
           variant={"outline"}

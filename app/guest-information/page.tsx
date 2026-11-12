@@ -3,6 +3,7 @@
 import type React from "react"
 
 import { useState, useEffect } from "react"
+import { format, parseISO } from "date-fns"
 import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -114,10 +115,18 @@ export default function GuestInformationPage() {
         }
       })
 
-    setPassengers(initialPassengers)
+    // Restore anything already entered for this booking (e.g. after a refresh or coming back
+    // from a later step). The passenger type always follows the current passenger counts.
+    const storedPassengers = store.getState().passengers
+    const restoredPassengers = initialPassengers.map((passenger, index) =>
+      storedPassengers[index] ? { ...passenger, ...storedPassengers[index], passengerType: passenger.passengerType } : passenger,
+    ) as GuestInformation[]
+
+    setPassengers(restoredPassengers)
   }, [hydrated, store])
 
   // Effect 2: Fetch logged-in user data if available (runs once after passengers are initialized)
+  const passengersReady = passengers.length > 0
   useEffect(() => {
     const fetchAndPopulateUserData = async () => {
       const authUser = store.getState().auth.user
@@ -172,15 +181,16 @@ export default function GuestInformationPage() {
               const updatedPassengers = [...prevPassengers]
               updatedPassengers[0] = {
                 ...updatedPassengers[0], // Keep existing fields like passengerType
-                firstName: customerData.firstname || "",
-                lastName: customerData.lastname || "",
-                email: userEmail, // userEmail is from session storage
-                phone: formattedPhone, // Use the corrected formattedPhone
-                dateOfBirth: customerData.dateofbirth || "",
-                nationality: customerData.nationality || "",
-                passportNumber: customerData.passportnumber || "",
-                passportExpiry: customerData.passportexpiry || "",
-                identityCardNumber: customerData.identitycardnumber || "",
+                // Only empty fields are filled, so values already entered or restored are kept
+                firstName: updatedPassengers[0].firstName || customerData.firstname || "",
+                lastName: updatedPassengers[0].lastName || customerData.lastname || "",
+                email: updatedPassengers[0].email || userEmail, // userEmail is from session storage
+                phone: updatedPassengers[0].phone || formattedPhone, // Use the corrected formattedPhone
+                dateOfBirth: updatedPassengers[0].dateOfBirth || customerData.dateofbirth || "",
+                nationality: updatedPassengers[0].nationality || customerData.nationality || "",
+                passportNumber: updatedPassengers[0].passportNumber || customerData.passportnumber || "",
+                passportExpiry: updatedPassengers[0].passportExpiry || customerData.passportexpiry || "",
+                identityCardNumber: updatedPassengers[0].identityCardNumber || customerData.identitycardnumber || "",
                 // Pronoun is already defaulted in initialPassengers, can be overridden if customerData has it
                 ...(customerData.pronoun && { pronoun: customerData.pronoun }),
                 customerId: userData.customerid, // Store the existing customer ID
@@ -198,10 +208,12 @@ export default function GuestInformationPage() {
     }
 
     // Only attempt to fetch if passengers array is populated and we haven't tried yet.
-    if (passengers.length > 0 && !userDataAttempted) {
+    if (passengersReady && !userDataAttempted) {
       fetchAndPopulateUserData()
     }
-  }, [passengers, userDataAttempted]) // Dependencies control when this effect runs
+    // Depends on whether passengers exist, not on their values: typing while the profile is
+    // loading must not start another fetch that overwrites the first passenger again
+  }, [passengersReady, userDataAttempted])
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const { name, value } = e.target
@@ -242,7 +254,8 @@ export default function GuestInformationPage() {
   }
 
   const handleDateChange = (name: string, date: Date | undefined) => {
-    const dateString = date ? date.toISOString().split('T')[0] : ""
+    // Local calendar date: toISOString would give the UTC date, a day earlier east of UTC
+    const dateString = date ? format(date, "yyyy-MM-dd") : ""
     
     setPassengers((prev) => {
       const updated = [...prev]
@@ -265,6 +278,8 @@ export default function GuestInformationPage() {
     if (!validateForm()) return
 
     if (currentPassengerIndex < totalPassengers - 1) {
+      // Keep what was entered so far in the store, so it survives a refresh or going back
+      dispatch(storePassengers(passengers))
       setCurrentPassengerIndex((prev) => prev + 1)
       setErrors({})
     } else {
@@ -274,6 +289,7 @@ export default function GuestInformationPage() {
 
   const goToPreviousPassenger = () => {
     if (currentPassengerIndex > 0) {
+      dispatch(storePassengers(passengers))
       setCurrentPassengerIndex((prev) => prev - 1)
       setErrors({})
     }
@@ -333,7 +349,7 @@ export default function GuestInformationPage() {
 
     // Date of birth validation
     if (currentPassenger.dateOfBirth) {
-      const dob = new Date(currentPassenger.dateOfBirth)
+      const dob = parseISO(currentPassenger.dateOfBirth)
       const today = new Date()
       // Add time to today to compare dates correctly
       today.setHours(0, 0, 0, 0)
@@ -345,7 +361,7 @@ export default function GuestInformationPage() {
 
     // Passport expiry validation
     if (currentPassenger.passportExpiry) {
-      const expiry = new Date(currentPassenger.passportExpiry)
+      const expiry = parseISO(currentPassenger.passportExpiry)
       const today = new Date()
       today.setHours(0, 0, 0, 0)
       if (expiry < today) {
@@ -606,7 +622,7 @@ export default function GuestInformationPage() {
                 <div className="space-y-2">
                   <Label htmlFor="dateOfBirth">Date of Birth</Label>
                   <EnhancedDatePicker
-                    selected={passengers[currentPassengerIndex]?.dateOfBirth ? new Date(passengers[currentPassengerIndex].dateOfBirth) : undefined}
+                    selected={passengers[currentPassengerIndex]?.dateOfBirth ? parseISO(passengers[currentPassengerIndex].dateOfBirth) : undefined}
                     onSelect={(date) => handleDateChange("dateOfBirth", date)}
                     disabled={(date) => date > new Date()}
                   />
@@ -642,9 +658,11 @@ export default function GuestInformationPage() {
                 <div className="space-y-2">
                   <Label htmlFor="passportExpiry">Passport Expiry</Label>
                   <EnhancedDatePicker
-                    selected={passengers[currentPassengerIndex]?.passportExpiry ? new Date(passengers[currentPassengerIndex].passportExpiry) : undefined}
+                    selected={passengers[currentPassengerIndex]?.passportExpiry ? parseISO(passengers[currentPassengerIndex].passportExpiry) : undefined}
                     onSelect={(date) => handleDateChange("passportExpiry", date)}
                     disabled={(date) => date < new Date()}
+                    fromYear={new Date().getFullYear()}
+                    toYear={new Date().getFullYear() + 20}
                   />
                   {errors.passportExpiry && <p className="text-red-500 text-sm">{errors.passportExpiry}</p>}
                 </div>

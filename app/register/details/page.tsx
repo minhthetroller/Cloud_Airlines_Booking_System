@@ -3,6 +3,7 @@
 import { useAppDispatch, useAppStore, useHydrated } from "@/lib/store/hooks"
 import { setRegistration } from "@/lib/store/slices/registrationSlice"
 import { useState, useEffect } from "react"
+import { format, parseISO } from "date-fns"
 import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -262,9 +263,11 @@ export default function DetailsPage() {
                 </Label>
                 <EnhancedDatePicker
                   id="passportExpiry"
-                  selected={passportExpiry ? new Date(passportExpiry) : undefined}
-                  onSelect={(date) => setPassportExpiry(date ? date.toISOString().split('T')[0] : '')}
+                  selected={passportExpiry ? parseISO(passportExpiry) : undefined}
+                  onSelect={(date) => setPassportExpiry(date ? format(date, "yyyy-MM-dd") : '')}
                   disabled={(date) => date < new Date()}
+                  fromYear={new Date().getFullYear()}
+                  toYear={new Date().getFullYear() + 20}
                 />
               </div>
             </div>

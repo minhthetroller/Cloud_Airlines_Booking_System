@@ -10,7 +10,7 @@ import { api } from "@/lib/api/client"
 import type { GuestInformation } from "@/lib/booking/types"
 import { flushDraft } from "@/lib/store/draftSync"
 import { useAppDispatch, useAppStore, useHydrated } from "@/lib/store/hooks"
-import { setBookingProgress, setPassengers as storePassengers } from "@/lib/store/slices/bookingSlices"
+import { setBookingProgress, setPassengers as storePassengers, setSeats } from "@/lib/store/slices/bookingSlices"
 
 interface SelectedFlightDetails {
   flightId: number
@@ -251,6 +251,8 @@ export default function ConfirmationPage() {
       // Make sure the server has the latest version of the booking draft
       await dispatch(flushDraft())
 
+      // Locks the selected seats first come first served and creates the booking. If another
+      // booking got a seat first this fails with 409 and the seats it lists.
       const created = await api.post<{ bookingId: number; bookingReference: string; totalPrice: number }>(
         "/api/bookings",
       )
@@ -268,6 +270,13 @@ export default function ConfirmationPage() {
       router.push("/payment")
     } catch (err: any) {
       console.error("Error proceeding to payment:", err)
+      // Seats taken by another booking are dropped so they can be picked again
+      const conflictSeatIds: number[] | undefined = err?.data?.conflictSeatIds
+      if (err?.status === 409 && conflictSeatIds?.length) {
+        const { flights, seats } = store.getState()
+        const leg = flights.return?.flightId === err.data.conflictFlightId ? "return" : "departure"
+        dispatch(setSeats({ leg, seats: seats[leg].filter((s) => !conflictSeatIds.includes(s.seatid)) }))
+      }
       setError(err.message || "Failed to process booking. Please try again.")
       setLoading(false)
     }

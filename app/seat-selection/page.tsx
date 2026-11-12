@@ -160,13 +160,25 @@ export default function SeatSelectionPage() {
         const activeFlight = activeFlightType === "departure" ? selectedDepartureFlight : selectedReturnFlight
         if (!activeFlight) return
 
-        // Seat layout of the flight's aircraft. Seats that are sold or temporarily held
-        // by anyone (including this booking) come back as occupied.
-        const { airplaneType: airplaneData, seats: processedSeats } = await api.get<{ airplaneType: any; seats: Seat[] }>(
+        // Seat layout of the flight's aircraft. Seats that are sold or held by another booking
+        // come back as occupied. This booking's own picks are not locked yet, so they come back free.
+        const { airplaneType: airplaneData, seats: fetchedSeats } = await api.get<{ airplaneType: any; seats: Seat[] }>(
           `/api/flights/${activeFlight.flightId}/seats`,
         )
         setAirplaneType(airplaneData)
 
+        // Previously selected seats. Any that the server now reports as occupied were taken by
+        // someone else in the meantime and have to be picked again.
+        const previousSeats = store.getState().seats[activeFlightType] as PassengerSeat[]
+        const takenSeatIds = new Set(fetchedSeats.filter((s) => s.isoccupied).map((s) => s.seatid))
+        const storedSeats = previousSeats.filter((s) => !takenSeatIds.has(s.seatid))
+        if (storedSeats.length !== previousSeats.length) {
+          dispatch(storeSeats({ leg: activeFlightType, seats: storedSeats }))
+        }
+
+        // Show this booking's own seats as occupied, like seats picked on this page
+        const ownSeatIds = new Set(storedSeats.map((s) => s.seatid))
+        const processedSeats = fetchedSeats.map((s) => (ownSeatIds.has(s.seatid) ? { ...s, isoccupied: true } : s))
         setSeats(processedSeats)
 
         // Create a set of occupied seat numbers for display
@@ -179,8 +191,6 @@ export default function SeatSelectionPage() {
         setOccupiedSeats(occupiedSeatNumbers)
 
         // Load previously selected seats
-        const storedSeats = store.getState().seats[activeFlightType] as PassengerSeat[]
-
         if (activeFlightType === "departure") {
           setDepartureSelectedSeats(storedSeats)
           setSelectedSeats(storedSeats)
@@ -215,7 +225,7 @@ export default function SeatSelectionPage() {
     fetchAirplaneAndSeats()
   }, [selectedDepartureFlight, selectedReturnFlight, activeFlightType])
 
-  const handleSeatSelect = async (seat: Seat) => {
+  const handleSeatSelect = (seat: Seat) => {
     if (seat.isoccupied) return // Cannot select occupied seats
 
     // Check if seat is already selected by another passenger in the current session
@@ -225,103 +235,79 @@ export default function SeatSelectionPage() {
       return
     }
 
-    try {
-      // Determine which flight we're selecting a seat for
-      const flightId =
-        activeFlightType === "departure" ? selectedDepartureFlight?.flightId : selectedReturnFlight?.flightId
-
-      if (!flightId) {
-        throw new Error("Flight ID not found")
+    // The choice is only kept locally. Seats are locked first-come-first-served when the
+    // booking is created for payment, so picking a seat here never blocks it for others.
+    // Update the local state to mark the new seat as selected
+    const updatedSeats = seats.map((s) => {
+      if (s.seatid === seat.seatid) {
+        return { ...s, isoccupied: true }
       }
+      return s
+    })
+    setSeats(updatedSeats)
 
-      // Temporarily lock the seat for this booking. If this passenger already had a seat,
-      // it is released in the same request once the new one is locked.
-      const replacedSeat = selectedSeats[currentPassengerIndex]
-      await api.post("/api/seats/hold", {
-        flightId,
-        seatIds: [seat.seatid],
-        releaseSeatIds: replacedSeat ? [replacedSeat.seatid] : [],
-      })
+    // Add to occupied seats (for tracking purposes)
+    const newOccupied = new Set(occupiedSeats)
+    newOccupied.add(seat.seatnumber)
+    setOccupiedSeats(newOccupied)
 
-      // Update the local state to mark the new seat as selected
-      const updatedSeats = seats.map((s) => {
-        if (s.seatid === seat.seatid) {
-          return { ...s, isoccupied: true }
-        }
-        return s
-      })
-      setSeats(updatedSeats)
+    // Create a passenger seat object
+    const passengerSeat: PassengerSeat = {
+      seatid: seat.seatid,
+      seatnumber: seat.seatnumber,
+      classid: seat.classid,
+      seattype: seat.seattype,
+      airplanetypeid: seat.airplanetypeid,
+    }
 
-      // Add to occupied seats (for tracking purposes)
-      const newOccupied = new Set(occupiedSeats)
-      newOccupied.add(seat.seatnumber)
-      setOccupiedSeats(newOccupied)
+    // Update the selected seats
+    const updatedSelectedSeats = [...selectedSeats]
 
-      // Create a passenger seat object
-      const passengerSeat: PassengerSeat = {
-        seatid: seat.seatid,
-        seatnumber: seat.seatnumber,
-        classid: seat.classid,
-        seattype: seat.seattype,
-        airplanetypeid: seat.airplanetypeid,
+    // If we're replacing a seat, release the old one
+    if (updatedSelectedSeats.length > currentPassengerIndex) {
+      const oldSeat = updatedSelectedSeats[currentPassengerIndex]
+      if (oldSeat) {
+        // Update local state to mark the old seat as available
+        const updatedSeatsAfterRelease = updatedSeats.map((s) => {
+          if (s.seatid === oldSeat.seatid) {
+            return { ...s, isoccupied: false }
+          }
+          return s
+        })
+        setSeats(updatedSeatsAfterRelease)
+
+        // Remove from occupied seats
+        newOccupied.delete(oldSeat.seatnumber)
+        setOccupiedSeats(newOccupied)
       }
+    }
 
-      // Update the selected seats
-      const updatedSelectedSeats = [...selectedSeats]
+    // Add or replace the seat at the current passenger index
+    updatedSelectedSeats[currentPassengerIndex] = passengerSeat
+    setSelectedSeats(updatedSelectedSeats)
 
-      // If we're replacing a seat, release the old one
-      if (updatedSelectedSeats.length > currentPassengerIndex) {
-        const oldSeat = updatedSelectedSeats[currentPassengerIndex]
-        if (oldSeat) {
-          // Update local state to mark the old seat as available
-          const updatedSeatsAfterRelease = updatedSeats.map((s) => {
-            if (s.seatid === oldSeat.seatid) {
-              return { ...s, isoccupied: false }
-            }
-            return s
-          })
-          setSeats(updatedSeatsAfterRelease)
-
-          // Remove from occupied seats
-          newOccupied.delete(oldSeat.seatnumber)
-          setOccupiedSeats(newOccupied)
-        }
+    // Update the flight-specific selected seats
+    if (activeFlightType === "departure") {
+      setDepartureSelectedSeats(updatedSelectedSeats)
+      if (currentPassengerIndex === 0) {
+        setSelectedDepartureSeat(seat)
       }
-
-      // Add or replace the seat at the current passenger index
-      updatedSelectedSeats[currentPassengerIndex] = passengerSeat
-      setSelectedSeats(updatedSelectedSeats)
-
-      // Update the flight-specific selected seats
-      if (activeFlightType === "departure") {
-        setDepartureSelectedSeats(updatedSelectedSeats)
-        if (currentPassengerIndex === 0) {
-          setSelectedDepartureSeat(seat)
-        }
-      } else {
-        setReturnSelectedSeats(updatedSelectedSeats)
-        if (currentPassengerIndex === 0) {
-          setSelectedReturnSeat(seat)
-        }
+    } else {
+      setReturnSelectedSeats(updatedSelectedSeats)
+      if (currentPassengerIndex === 0) {
+        setSelectedReturnSeat(seat)
       }
+    }
 
-      // Update the selected seat for display
-      setSelectedSeat(seat)
+    // Update the selected seat for display
+    setSelectedSeat(seat)
 
-      // Keep the selected seats in the store
-      dispatch(storeSeats({ leg: activeFlightType, seats: updatedSelectedSeats }))
+    // Keep the selected seats in the store
+    dispatch(storeSeats({ leg: activeFlightType, seats: updatedSelectedSeats }))
 
-      // Move to next passenger if not the last one
-      if (currentPassengerIndex < totalPassengers - 1) {
-        setCurrentPassengerIndex(currentPassengerIndex + 1)
-      }
-    } catch (err: any) {
-      console.error("Error reserving seat:", err)
-      // Someone else got the seat first: show it as occupied
-      if (err?.status === 409) {
-        setSeats((current) => current.map((s) => (s.seatid === seat.seatid ? { ...s, isoccupied: true } : s)))
-      }
-      alert("Failed to reserve seat. Please try again.")
+    // Move to next passenger if not the last one
+    if (currentPassengerIndex < totalPassengers - 1) {
+      setCurrentPassengerIndex(currentPassengerIndex + 1)
     }
   }
 
@@ -341,9 +327,6 @@ export default function SeatSelectionPage() {
       // Get the seat to remove
       const seatToRemove = currentSelectedSeats[index]
       if (!seatToRemove) return
-
-      // Release the temporary lock on the seat
-      await api.delete("/api/seats/hold", { flightId, seatIds: [seatToRemove.seatid] })
 
       // Update local state to mark the seat as available
       const updatedSeats = seats.map((s) => {
@@ -496,15 +479,6 @@ export default function SeatSelectionPage() {
       return false
     }
 
-    // Lock all auto-assigned seats together (all or nothing)
-    try {
-      await api.post("/api/seats/hold", { flightId, seatIds: autoAssignedSeats.map((seat) => seat.seatid) })
-    } catch (err) {
-      console.error("Error reserving auto-assigned seats:", err)
-      setError("Not enough available seats to auto-assign. Please select seats manually.")
-      return false
-    }
-
     // Update local state
     const updatedSeats = [...seats]
     for (const seat of autoAssignedSeats) {
@@ -631,8 +605,8 @@ export default function SeatSelectionPage() {
       return
     }
 
-    // Keep the final seats of each leg in the store, one per passenger. They stay locked in
-    // Redis until the booking is created; nothing is written to the database here.
+    // Keep the final seats of each leg in the store, one per passenger. Nothing is locked or
+    // written to the database here: the seats are locked when the booking is created for payment.
     if (finalDepartureSeats.length > 0) {
       const allDepartureSeats = finalDepartureSeats.map((seat) => {
         const seatObj = seats.find((s) => s.seatid === seat.seatid)

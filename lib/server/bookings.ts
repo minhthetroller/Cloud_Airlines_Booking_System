@@ -169,12 +169,16 @@ export async function createBooking(draftId: string, user: SessionUser | null): 
     const passengerCount = draft.passengers.length
     const primary = draft.passengers[0]
 
-    // The draft must still own every seat lock. An expired lock is retaken if the seat is still free.
+    // Seats are locked here, first come first served: picking them earlier does not lock them.
+    // If any seat is already locked by another booking, nothing stays locked for this one.
     for (const leg of legs) {
       const missing = await missingSeatHolds(draftId, leg.flightId, leg.seatIds)
       if (missing.length > 0) {
         const taken = await acquireSeatHolds(draftId, leg.flightId, missing)
-        if (taken.length > 0) throw new HttpError(409, SEAT_TAKEN_MESSAGE, { conflictSeatIds: taken })
+        if (taken.length > 0) {
+          await releaseAllSeatHolds(draftId)
+          throw new HttpError(409, SEAT_TAKEN_MESSAGE, { conflictSeatIds: taken, conflictFlightId: leg.flightId })
+        }
       }
     }
 
