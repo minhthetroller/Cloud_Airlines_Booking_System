@@ -1,0 +1,2505 @@
+{
+  "id": "cf6ca9fc-a72f-40a6-a225-42f1613f5663",
+  "prevId": "dfb5be20-efd5-4f05-9828-c1d6efeaaa4c",
+  "version": "7",
+  "dialect": "postgresql",
+  "tables": {
+    "public.airplanes": {
+      "name": "airplanes",
+      "schema": "",
+      "columns": {
+        "airplaneid": {
+          "name": "airplaneid",
+          "type": "serial",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "airplanetypeid": {
+          "name": "airplanetypeid",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "registrationnumber": {
+          "name": "registrationnumber",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "airplanes_airplanetypeid_airplanetypes_airplanetypeid_fk": {
+          "name": "airplanes_airplanetypeid_airplanetypes_airplanetypeid_fk",
+          "tableFrom": "airplanes",
+          "columnsFrom": [
+            "airplanetypeid"
+          ],
+          "tableTo": "airplanetypes",
+          "columnsTo": [
+            "airplanetypeid"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.airplanetypes": {
+      "name": "airplanetypes",
+      "schema": "",
+      "columns": {
+        "airplanetypeid": {
+          "name": "airplanetypeid",
+          "type": "serial",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "modelname": {
+          "name": "modelname",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "manufacturer": {
+          "name": "manufacturer",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "totalseats": {
+          "name": "totalseats",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.airports": {
+      "name": "airports",
+      "schema": "",
+      "columns": {
+        "airportcode": {
+          "name": "airportcode",
+          "type": "varchar(3)",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "airportname": {
+          "name": "airportname",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "city": {
+          "name": "city",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "country": {
+          "name": "country",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.bookings": {
+      "name": "bookings",
+      "schema": "",
+      "columns": {
+        "bookingid": {
+          "name": "bookingid",
+          "type": "serial",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "bookingdatetime": {
+          "name": "bookingdatetime",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "bookingstatus": {
+          "name": "bookingstatus",
+          "type": "booking_status",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'Pending'"
+        },
+        "totalprice": {
+          "name": "totalprice",
+          "type": "numeric(14, 2)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "currencycode": {
+          "name": "currencycode",
+          "type": "varchar(3)",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'VND'"
+        },
+        "bookingreference": {
+          "name": "bookingreference",
+          "type": "varchar(6)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "userid": {
+          "name": "userid",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "expiresat": {
+          "name": "expiresat",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "bookings_reference_uq": {
+          "name": "bookings_reference_uq",
+          "columns": [
+            {
+              "expression": "bookingreference",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        },
+        "bookings_user_datetime_idx": {
+          "name": "bookings_user_datetime_idx",
+          "columns": [
+            {
+              "expression": "userid",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "bookingdatetime",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        },
+        "bookings_pending_expiry_idx": {
+          "name": "bookings_pending_expiry_idx",
+          "columns": [
+            {
+              "expression": "expiresat",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "where": "\"bookings\".\"bookingstatus\" = 'Pending'",
+          "concurrently": false
+        }
+      },
+      "foreignKeys": {
+        "bookings_userid_users_userid_fk": {
+          "name": "bookings_userid_users_userid_fk",
+          "tableFrom": "bookings",
+          "columnsFrom": [
+            "userid"
+          ],
+          "tableTo": "users",
+          "columnsTo": [
+            "userid"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.bucket_templates": {
+      "name": "bucket_templates",
+      "schema": "",
+      "columns": {
+        "cabin_code": {
+          "name": "cabin_code",
+          "type": "varchar(3)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "bucket_code": {
+          "name": "bucket_code",
+          "type": "varchar(2)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "rank": {
+          "name": "rank",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "fare_ratio": {
+          "name": "fare_ratio",
+          "type": "numeric(6, 3)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "threshold_share": {
+          "name": "threshold_share",
+          "type": "numeric(6, 3)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "min_days_out": {
+          "name": "min_days_out",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "bucket_templates_cabin_code_cabins_cabin_code_fk": {
+          "name": "bucket_templates_cabin_code_cabins_cabin_code_fk",
+          "tableFrom": "bucket_templates",
+          "columnsFrom": [
+            "cabin_code"
+          ],
+          "tableTo": "cabins",
+          "columnsTo": [
+            "cabin_code"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "bucket_templates_cabin_code_bucket_code_pk": {
+          "name": "bucket_templates_cabin_code_bucket_code_pk",
+          "columns": [
+            "cabin_code",
+            "bucket_code"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.cabins": {
+      "name": "cabins",
+      "schema": "",
+      "columns": {
+        "cabin_code": {
+          "name": "cabin_code",
+          "type": "varchar(3)",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "rank": {
+          "name": "rank",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.current_ladders": {
+      "name": "current_ladders",
+      "schema": "",
+      "columns": {
+        "flight_id": {
+          "name": "flight_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "cabin_code": {
+          "name": "cabin_code",
+          "type": "varchar(3)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "ladder_id": {
+          "name": "ladder_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "version": {
+          "name": "version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "content_hash": {
+          "name": "content_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "computed_at": {
+          "name": "computed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "cache_synced": {
+          "name": "cache_synced",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        }
+      },
+      "indexes": {
+        "current_ladders_unsynced_idx": {
+          "name": "current_ladders_unsynced_idx",
+          "columns": [
+            {
+              "expression": "flight_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "where": "not \"current_ladders\".\"cache_synced\"",
+          "concurrently": false
+        }
+      },
+      "foreignKeys": {
+        "current_ladders_flight_id_flights_flightid_fk": {
+          "name": "current_ladders_flight_id_flights_flightid_fk",
+          "tableFrom": "current_ladders",
+          "columnsFrom": [
+            "flight_id"
+          ],
+          "tableTo": "flights",
+          "columnsTo": [
+            "flightid"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "cascade"
+        },
+        "current_ladders_ladder_id_fare_ladders_ladder_id_fk": {
+          "name": "current_ladders_ladder_id_fare_ladders_ladder_id_fk",
+          "tableFrom": "current_ladders",
+          "columnsFrom": [
+            "ladder_id"
+          ],
+          "tableTo": "fare_ladders",
+          "columnsTo": [
+            "ladder_id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "current_ladders_flight_id_cabin_code_pk": {
+          "name": "current_ladders_flight_id_cabin_code_pk",
+          "columns": [
+            "flight_id",
+            "cabin_code"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.customers": {
+      "name": "customers",
+      "schema": "",
+      "columns": {
+        "customerid": {
+          "name": "customerid",
+          "type": "serial",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "firstname": {
+          "name": "firstname",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "lastname": {
+          "name": "lastname",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "email": {
+          "name": "email",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "phonenumber": {
+          "name": "phonenumber",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "dateofbirth": {
+          "name": "dateofbirth",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "gender": {
+          "name": "gender",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "nationality": {
+          "name": "nationality",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "passportnumber": {
+          "name": "passportnumber",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "passportexpiry": {
+          "name": "passportexpiry",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "identitycardnumber": {
+          "name": "identitycardnumber",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "pronoun": {
+          "name": "pronoun",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "country": {
+          "name": "country",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "city": {
+          "name": "city",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "addressline": {
+          "name": "addressline",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "contactname": {
+          "name": "contactname",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "contactemail": {
+          "name": "contactemail",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "contactphone": {
+          "name": "contactphone",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "customers_identitycard_uq": {
+          "name": "customers_identitycard_uq",
+          "columns": [
+            {
+              "expression": "identitycardnumber",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "with": {},
+          "method": "btree",
+          "where": "\"customers\".\"identitycardnumber\" is not null and \"customers\".\"identitycardnumber\" <> ''",
+          "concurrently": false
+        },
+        "customers_passport_idx": {
+          "name": "customers_passport_idx",
+          "columns": [
+            {
+              "expression": "passportnumber",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        },
+        "customers_email_idx": {
+          "name": "customers_email_idx",
+          "columns": [
+            {
+              "expression": "email",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.demand_events": {
+      "name": "demand_events",
+      "schema": "",
+      "columns": {
+        "event_id": {
+          "name": "event_id",
+          "type": "serial",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "event_key": {
+          "name": "event_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "start_date": {
+          "name": "start_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "end_date": {
+          "name": "end_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "pre_days": {
+          "name": "pre_days",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "post_days": {
+          "name": "post_days",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "profile_mults": {
+          "name": "profile_mults",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "cheap_cut_n": {
+          "name": "cheap_cut_n",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "source": {
+          "name": "source",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "priority": {
+          "name": "priority",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        }
+      },
+      "indexes": {
+        "demand_events_key_uq": {
+          "name": "demand_events_key_uq",
+          "columns": [
+            {
+              "expression": "event_key",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        },
+        "demand_events_dates_idx": {
+          "name": "demand_events_dates_idx",
+          "columns": [
+            {
+              "expression": "start_date",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "end_date",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.dow_multipliers": {
+      "name": "dow_multipliers",
+      "schema": "",
+      "columns": {
+        "dow": {
+          "name": "dow",
+          "type": "smallint",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "multiplier": {
+          "name": "multiplier",
+          "type": "numeric(6, 3)",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.fare_caps": {
+      "name": "fare_caps",
+      "schema": "",
+      "columns": {
+        "cabin_code": {
+          "name": "cabin_code",
+          "type": "varchar(3)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "min_km": {
+          "name": "min_km",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "max_km": {
+          "name": "max_km",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "max_fare": {
+          "name": "max_fare",
+          "type": "numeric(14, 2)",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "fare_caps_cabin_code_cabins_cabin_code_fk": {
+          "name": "fare_caps_cabin_code_cabins_cabin_code_fk",
+          "tableFrom": "fare_caps",
+          "columnsFrom": [
+            "cabin_code"
+          ],
+          "tableTo": "cabins",
+          "columnsTo": [
+            "cabin_code"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "fare_caps_cabin_code_min_km_pk": {
+          "name": "fare_caps_cabin_code_min_km_pk",
+          "columns": [
+            "cabin_code",
+            "min_km"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.fare_families": {
+      "name": "fare_families",
+      "schema": "",
+      "columns": {
+        "family_code": {
+          "name": "family_code",
+          "type": "varchar(8)",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "cabin_code": {
+          "name": "cabin_code",
+          "type": "varchar(3)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "price_uplift": {
+          "name": "price_uplift",
+          "type": "numeric(6, 3)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "legacy_classid": {
+          "name": "legacy_classid",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "fare_families_cabin_code_cabins_cabin_code_fk": {
+          "name": "fare_families_cabin_code_cabins_cabin_code_fk",
+          "tableFrom": "fare_families",
+          "columnsFrom": [
+            "cabin_code"
+          ],
+          "tableTo": "cabins",
+          "columnsTo": [
+            "cabin_code"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.fare_ladders": {
+      "name": "fare_ladders",
+      "schema": "",
+      "columns": {
+        "ladder_id": {
+          "name": "ladder_id",
+          "type": "serial",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "flight_id": {
+          "name": "flight_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "cabin_code": {
+          "name": "cabin_code",
+          "type": "varchar(3)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "version": {
+          "name": "version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "reason": {
+          "name": "reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "content_hash": {
+          "name": "content_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "snapshot": {
+          "name": "snapshot",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "inputs": {
+          "name": "inputs",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "fare_ladders_flight_cabin_version_uq": {
+          "name": "fare_ladders_flight_cabin_version_uq",
+          "columns": [
+            {
+              "expression": "flight_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "cabin_code",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "version",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        },
+        "fare_ladders_created_idx": {
+          "name": "fare_ladders_created_idx",
+          "columns": [
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        }
+      },
+      "foreignKeys": {
+        "fare_ladders_flight_id_flights_flightid_fk": {
+          "name": "fare_ladders_flight_id_flights_flightid_fk",
+          "tableFrom": "fare_ladders",
+          "columnsFrom": [
+            "flight_id"
+          ],
+          "tableTo": "flights",
+          "columnsTo": [
+            "flightid"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "cascade"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.flightprices": {
+      "name": "flightprices",
+      "schema": "",
+      "columns": {
+        "flightpriceid": {
+          "name": "flightpriceid",
+          "type": "serial",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "flightid": {
+          "name": "flightid",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "classid": {
+          "name": "classid",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "price": {
+          "name": "price",
+          "type": "numeric(14, 2)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "currencycode": {
+          "name": "currencycode",
+          "type": "varchar(3)",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'VND'"
+        }
+      },
+      "indexes": {
+        "flightprices_flight_class_uq": {
+          "name": "flightprices_flight_class_uq",
+          "columns": [
+            {
+              "expression": "flightid",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "classid",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        }
+      },
+      "foreignKeys": {
+        "flightprices_flightid_flights_flightid_fk": {
+          "name": "flightprices_flightid_flights_flightid_fk",
+          "tableFrom": "flightprices",
+          "columnsFrom": [
+            "flightid"
+          ],
+          "tableTo": "flights",
+          "columnsTo": [
+            "flightid"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "cascade"
+        },
+        "flightprices_classid_ticketclasses_classid_fk": {
+          "name": "flightprices_classid_ticketclasses_classid_fk",
+          "tableFrom": "flightprices",
+          "columnsFrom": [
+            "classid"
+          ],
+          "tableTo": "ticketclasses",
+          "columnsTo": [
+            "classid"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.flights": {
+      "name": "flights",
+      "schema": "",
+      "columns": {
+        "flightid": {
+          "name": "flightid",
+          "type": "serial",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "flightnumber": {
+          "name": "flightnumber",
+          "type": "varchar(10)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "departureairportcode": {
+          "name": "departureairportcode",
+          "type": "varchar(3)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "arrivalairportcode": {
+          "name": "arrivalairportcode",
+          "type": "varchar(3)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "departuredatetime": {
+          "name": "departuredatetime",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "arrivaldatetime": {
+          "name": "arrivaldatetime",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'Scheduled'"
+        },
+        "travelmiles": {
+          "name": "travelmiles",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "airplaneid": {
+          "name": "airplaneid",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "dep_date": {
+          "name": "dep_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "airplanetypeid": {
+          "name": "airplanetypeid",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "flights_route_departure_idx": {
+          "name": "flights_route_departure_idx",
+          "columns": [
+            {
+              "expression": "departureairportcode",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "arrivalairportcode",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "departuredatetime",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        },
+        "flights_number_date_uq": {
+          "name": "flights_number_date_uq",
+          "columns": [
+            {
+              "expression": "flightnumber",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "dep_date",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        },
+        "flights_dep_date_idx": {
+          "name": "flights_dep_date_idx",
+          "columns": [
+            {
+              "expression": "dep_date",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        }
+      },
+      "foreignKeys": {
+        "flights_departureairportcode_airports_airportcode_fk": {
+          "name": "flights_departureairportcode_airports_airportcode_fk",
+          "tableFrom": "flights",
+          "columnsFrom": [
+            "departureairportcode"
+          ],
+          "tableTo": "airports",
+          "columnsTo": [
+            "airportcode"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        },
+        "flights_arrivalairportcode_airports_airportcode_fk": {
+          "name": "flights_arrivalairportcode_airports_airportcode_fk",
+          "tableFrom": "flights",
+          "columnsFrom": [
+            "arrivalairportcode"
+          ],
+          "tableTo": "airports",
+          "columnsTo": [
+            "airportcode"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        },
+        "flights_airplaneid_airplanes_airplaneid_fk": {
+          "name": "flights_airplaneid_airplanes_airplaneid_fk",
+          "tableFrom": "flights",
+          "columnsFrom": [
+            "airplaneid"
+          ],
+          "tableTo": "airplanes",
+          "columnsTo": [
+            "airplaneid"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        },
+        "flights_airplanetypeid_airplanetypes_airplanetypeid_fk": {
+          "name": "flights_airplanetypeid_airplanetypes_airplanetypeid_fk",
+          "tableFrom": "flights",
+          "columnsFrom": [
+            "airplanetypeid"
+          ],
+          "tableTo": "airplanetypes",
+          "columnsTo": [
+            "airplanetypeid"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.passengers": {
+      "name": "passengers",
+      "schema": "",
+      "columns": {
+        "passengerid": {
+          "name": "passengerid",
+          "type": "serial",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "customerid": {
+          "name": "customerid",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "bookingid": {
+          "name": "bookingid",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "passengertype": {
+          "name": "passengertype",
+          "type": "passenger_type",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'Adult'"
+        }
+      },
+      "indexes": {
+        "passengers_booking_idx": {
+          "name": "passengers_booking_idx",
+          "columns": [
+            {
+              "expression": "bookingid",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        },
+        "passengers_customer_idx": {
+          "name": "passengers_customer_idx",
+          "columns": [
+            {
+              "expression": "customerid",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        }
+      },
+      "foreignKeys": {
+        "passengers_customerid_customers_customerid_fk": {
+          "name": "passengers_customerid_customers_customerid_fk",
+          "tableFrom": "passengers",
+          "columnsFrom": [
+            "customerid"
+          ],
+          "tableTo": "customers",
+          "columnsTo": [
+            "customerid"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        },
+        "passengers_bookingid_bookings_bookingid_fk": {
+          "name": "passengers_bookingid_bookings_bookingid_fk",
+          "tableFrom": "passengers",
+          "columnsFrom": [
+            "bookingid"
+          ],
+          "tableTo": "bookings",
+          "columnsTo": [
+            "bookingid"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "cascade"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.payments": {
+      "name": "payments",
+      "schema": "",
+      "columns": {
+        "paymentid": {
+          "name": "paymentid",
+          "type": "serial",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "bookingid": {
+          "name": "bookingid",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "paymentdatetime": {
+          "name": "paymentdatetime",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "amount": {
+          "name": "amount",
+          "type": "numeric(14, 2)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "currencycode": {
+          "name": "currencycode",
+          "type": "varchar(3)",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'VND'"
+        },
+        "paymentmethod": {
+          "name": "paymentmethod",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'Credit Card'"
+        },
+        "paymentstatus": {
+          "name": "paymentstatus",
+          "type": "payment_status",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'Pending'"
+        },
+        "transactionid": {
+          "name": "transactionid",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "stripesessionid": {
+          "name": "stripesessionid",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "payments_booking_idx": {
+          "name": "payments_booking_idx",
+          "columns": [
+            {
+              "expression": "bookingid",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "paymentdatetime",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        },
+        "payments_transaction_uq": {
+          "name": "payments_transaction_uq",
+          "columns": [
+            {
+              "expression": "transactionid",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        },
+        "payments_stripe_session_uq": {
+          "name": "payments_stripe_session_uq",
+          "columns": [
+            {
+              "expression": "stripesessionid",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        }
+      },
+      "foreignKeys": {
+        "payments_bookingid_bookings_bookingid_fk": {
+          "name": "payments_bookingid_bookings_bookingid_fk",
+          "tableFrom": "payments",
+          "columnsFrom": [
+            "bookingid"
+          ],
+          "tableTo": "bookings",
+          "columnsTo": [
+            "bookingid"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "cascade"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.pricing_dirty": {
+      "name": "pricing_dirty",
+      "schema": "",
+      "columns": {
+        "flight_id": {
+          "name": "flight_id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "marked_at": {
+          "name": "marked_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.pricing_params": {
+      "name": "pricing_params",
+      "schema": "",
+      "columns": {
+        "key": {
+          "name": "key",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "value": {
+          "name": "value",
+          "type": "numeric(12, 4)",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.route_fares": {
+      "name": "route_fares",
+      "schema": "",
+      "columns": {
+        "route_id": {
+          "name": "route_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "cabin_code": {
+          "name": "cabin_code",
+          "type": "varchar(3)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "base_fare": {
+          "name": "base_fare",
+          "type": "numeric(14, 2)",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "route_fares_route_id_routes_route_id_fk": {
+          "name": "route_fares_route_id_routes_route_id_fk",
+          "tableFrom": "route_fares",
+          "columnsFrom": [
+            "route_id"
+          ],
+          "tableTo": "routes",
+          "columnsTo": [
+            "route_id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "cascade"
+        },
+        "route_fares_cabin_code_cabins_cabin_code_fk": {
+          "name": "route_fares_cabin_code_cabins_cabin_code_fk",
+          "tableFrom": "route_fares",
+          "columnsFrom": [
+            "cabin_code"
+          ],
+          "tableTo": "cabins",
+          "columnsTo": [
+            "cabin_code"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "route_fares_route_id_cabin_code_pk": {
+          "name": "route_fares_route_id_cabin_code_pk",
+          "columns": [
+            "route_id",
+            "cabin_code"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.routes": {
+      "name": "routes",
+      "schema": "",
+      "columns": {
+        "route_id": {
+          "name": "route_id",
+          "type": "serial",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "origin": {
+          "name": "origin",
+          "type": "varchar(3)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "dest": {
+          "name": "dest",
+          "type": "varchar(3)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "distance_km": {
+          "name": "distance_km",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "holiday_profile": {
+          "name": "holiday_profile",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "is_outbound": {
+          "name": "is_outbound",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "routes_origin_dest_uq": {
+          "name": "routes_origin_dest_uq",
+          "columns": [
+            {
+              "expression": "origin",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "dest",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        }
+      },
+      "foreignKeys": {
+        "routes_origin_airports_airportcode_fk": {
+          "name": "routes_origin_airports_airportcode_fk",
+          "tableFrom": "routes",
+          "columnsFrom": [
+            "origin"
+          ],
+          "tableTo": "airports",
+          "columnsTo": [
+            "airportcode"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        },
+        "routes_dest_airports_airportcode_fk": {
+          "name": "routes_dest_airports_airportcode_fk",
+          "tableFrom": "routes",
+          "columnsFrom": [
+            "dest"
+          ],
+          "tableTo": "airports",
+          "columnsTo": [
+            "airportcode"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.seats": {
+      "name": "seats",
+      "schema": "",
+      "columns": {
+        "seatid": {
+          "name": "seatid",
+          "type": "serial",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "airplanetypeid": {
+          "name": "airplanetypeid",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "seatnumber": {
+          "name": "seatnumber",
+          "type": "varchar(4)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "classid": {
+          "name": "classid",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "seattype": {
+          "name": "seattype",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'standard'"
+        }
+      },
+      "indexes": {
+        "seats_type_number_uq": {
+          "name": "seats_type_number_uq",
+          "columns": [
+            {
+              "expression": "airplanetypeid",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "seatnumber",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        },
+        "seats_type_class_idx": {
+          "name": "seats_type_class_idx",
+          "columns": [
+            {
+              "expression": "airplanetypeid",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "classid",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        }
+      },
+      "foreignKeys": {
+        "seats_airplanetypeid_airplanetypes_airplanetypeid_fk": {
+          "name": "seats_airplanetypeid_airplanetypes_airplanetypeid_fk",
+          "tableFrom": "seats",
+          "columnsFrom": [
+            "airplanetypeid"
+          ],
+          "tableTo": "airplanetypes",
+          "columnsTo": [
+            "airplanetypeid"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        },
+        "seats_classid_ticketclasses_classid_fk": {
+          "name": "seats_classid_ticketclasses_classid_fk",
+          "tableFrom": "seats",
+          "columnsFrom": [
+            "classid"
+          ],
+          "tableTo": "ticketclasses",
+          "columnsTo": [
+            "classid"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.sessions": {
+      "name": "sessions",
+      "schema": "",
+      "columns": {
+        "sessionid": {
+          "name": "sessionid",
+          "type": "serial",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "userid": {
+          "name": "userid",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "token": {
+          "name": "token",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "expires": {
+          "name": "expires",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "sessions_token_uq": {
+          "name": "sessions_token_uq",
+          "columns": [
+            {
+              "expression": "token",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        },
+        "sessions_user_idx": {
+          "name": "sessions_user_idx",
+          "columns": [
+            {
+              "expression": "userid",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        }
+      },
+      "foreignKeys": {
+        "sessions_userid_users_userid_fk": {
+          "name": "sessions_userid_users_userid_fk",
+          "tableFrom": "sessions",
+          "columnsFrom": [
+            "userid"
+          ],
+          "tableTo": "users",
+          "columnsTo": [
+            "userid"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "cascade"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.ticketclasses": {
+      "name": "ticketclasses",
+      "schema": "",
+      "columns": {
+        "classid": {
+          "name": "classid",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "classname": {
+          "name": "classname",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "description": {
+          "name": "description",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "cabintype": {
+          "name": "cabintype",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "bookingcodeinfo": {
+          "name": "bookingcodeinfo",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "seatselectioninfo": {
+          "name": "seatselectioninfo",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "checkedbagageinfo": {
+          "name": "checkedbagageinfo",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "mileagemultiplier": {
+          "name": "mileagemultiplier",
+          "type": "numeric(5, 2)",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
+        "upgraderules": {
+          "name": "upgraderules",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "reissuefeedefaultamount": {
+          "name": "reissuefeedefaultamount",
+          "type": "numeric(14, 2)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "reissuefeedefaultcurr": {
+          "name": "reissuefeedefaultcurr",
+          "type": "varchar(3)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "refundfeedefaultamount": {
+          "name": "refundfeedefaultamount",
+          "type": "numeric(14, 2)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "refundfeedefaultcurr": {
+          "name": "refundfeedefaultcurr",
+          "type": "varchar(3)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "cabin_code": {
+          "name": "cabin_code",
+          "type": "varchar(3)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "family_code": {
+          "name": "family_code",
+          "type": "varchar(8)",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.tickets": {
+      "name": "tickets",
+      "schema": "",
+      "columns": {
+        "ticketid": {
+          "name": "ticketid",
+          "type": "serial",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "bookingid": {
+          "name": "bookingid",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "flightid": {
+          "name": "flightid",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "passengerid": {
+          "name": "passengerid",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "seatid": {
+          "name": "seatid",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "classid": {
+          "name": "classid",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "ticket_status",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'Pending'"
+        },
+        "ticketprice": {
+          "name": "ticketprice",
+          "type": "numeric(14, 2)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "ticketnumber": {
+          "name": "ticketnumber",
+          "type": "varchar(12)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "cabin_code": {
+          "name": "cabin_code",
+          "type": "varchar(3)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "family_code": {
+          "name": "family_code",
+          "type": "varchar(8)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "bucket_code": {
+          "name": "bucket_code",
+          "type": "varchar(2)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "ladder_id": {
+          "name": "ladder_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "tickets_flight_cabin_live_idx": {
+          "name": "tickets_flight_cabin_live_idx",
+          "columns": [
+            {
+              "expression": "flightid",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "cabin_code",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "where": "\"tickets\".\"status\" <> 'Cancelled'",
+          "concurrently": false
+        },
+        "tickets_flight_seat_active_uq": {
+          "name": "tickets_flight_seat_active_uq",
+          "columns": [
+            {
+              "expression": "flightid",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "seatid",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "with": {},
+          "method": "btree",
+          "where": "\"tickets\".\"status\" <> 'Cancelled'",
+          "concurrently": false
+        },
+        "tickets_number_uq": {
+          "name": "tickets_number_uq",
+          "columns": [
+            {
+              "expression": "ticketnumber",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        },
+        "tickets_booking_idx": {
+          "name": "tickets_booking_idx",
+          "columns": [
+            {
+              "expression": "bookingid",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        },
+        "tickets_passenger_idx": {
+          "name": "tickets_passenger_idx",
+          "columns": [
+            {
+              "expression": "passengerid",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        }
+      },
+      "foreignKeys": {
+        "tickets_bookingid_bookings_bookingid_fk": {
+          "name": "tickets_bookingid_bookings_bookingid_fk",
+          "tableFrom": "tickets",
+          "columnsFrom": [
+            "bookingid"
+          ],
+          "tableTo": "bookings",
+          "columnsTo": [
+            "bookingid"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "cascade"
+        },
+        "tickets_flightid_flights_flightid_fk": {
+          "name": "tickets_flightid_flights_flightid_fk",
+          "tableFrom": "tickets",
+          "columnsFrom": [
+            "flightid"
+          ],
+          "tableTo": "flights",
+          "columnsTo": [
+            "flightid"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        },
+        "tickets_passengerid_passengers_passengerid_fk": {
+          "name": "tickets_passengerid_passengers_passengerid_fk",
+          "tableFrom": "tickets",
+          "columnsFrom": [
+            "passengerid"
+          ],
+          "tableTo": "passengers",
+          "columnsTo": [
+            "passengerid"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "cascade"
+        },
+        "tickets_seatid_seats_seatid_fk": {
+          "name": "tickets_seatid_seats_seatid_fk",
+          "tableFrom": "tickets",
+          "columnsFrom": [
+            "seatid"
+          ],
+          "tableTo": "seats",
+          "columnsTo": [
+            "seatid"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        },
+        "tickets_classid_ticketclasses_classid_fk": {
+          "name": "tickets_classid_ticketclasses_classid_fk",
+          "tableFrom": "tickets",
+          "columnsFrom": [
+            "classid"
+          ],
+          "tableTo": "ticketclasses",
+          "columnsTo": [
+            "classid"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.tod_multipliers": {
+      "name": "tod_multipliers",
+      "schema": "",
+      "columns": {
+        "start_hour": {
+          "name": "start_hour",
+          "type": "smallint",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "end_hour": {
+          "name": "end_hour",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "multiplier": {
+          "name": "multiplier",
+          "type": "numeric(6, 3)",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.users": {
+      "name": "users",
+      "schema": "",
+      "columns": {
+        "userid": {
+          "name": "userid",
+          "type": "serial",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "customerid": {
+          "name": "customerid",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "username": {
+          "name": "username",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "passwordhash": {
+          "name": "passwordhash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "''"
+        },
+        "pointsavailable": {
+          "name": "pointsavailable",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "accountstatus": {
+          "name": "accountstatus",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'unverified'"
+        },
+        "role": {
+          "name": "role",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'user'"
+        },
+        "dateregistered": {
+          "name": "dateregistered",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "verification_token": {
+          "name": "verification_token",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "reset_token": {
+          "name": "reset_token",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "reset_expires": {
+          "name": "reset_expires",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "users_username_uq": {
+          "name": "users_username_uq",
+          "columns": [
+            {
+              "expression": "username",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        }
+      },
+      "foreignKeys": {
+        "users_customerid_customers_customerid_fk": {
+          "name": "users_customerid_customers_customerid_fk",
+          "tableFrom": "users",
+          "columnsFrom": [
+            "customerid"
+          ],
+          "tableTo": "customers",
+          "columnsTo": [
+            "customerid"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    }
+  },
+  "enums": {
+    "public.booking_status": {
+      "name": "booking_status",
+      "schema": "public",
+      "values": [
+        "Pending",
+        "Confirmed",
+        "Cancelled",
+        "Expired"
+      ]
+    },
+    "public.passenger_type": {
+      "name": "passenger_type",
+      "schema": "public",
+      "values": [
+        "Adult",
+        "Child",
+        "Infant"
+      ]
+    },
+    "public.payment_status": {
+      "name": "payment_status",
+      "schema": "public",
+      "values": [
+        "Pending",
+        "Completed",
+        "Cancelled",
+        "Expired"
+      ]
+    },
+    "public.ticket_status": {
+      "name": "ticket_status",
+      "schema": "public",
+      "values": [
+        "Pending",
+        "Confirmed",
+        "Cancelled"
+      ]
+    }
+  },
+  "schemas": {},
+  "views": {},
+  "sequences": {},
+  "roles": {},
+  "policies": {},
+  "_meta": {
+    "columns": {},
+    "schemas": {},
+    "tables": {}
+  }
+}

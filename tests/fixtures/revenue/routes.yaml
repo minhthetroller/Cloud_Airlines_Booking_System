@@ -1,0 +1,5 @@
+# Test fixture: only the airports the test fixture creates (HAN, SGN)
+cabin_factors: { ECO: 1.0, PRE: 1.8, BUS: 3.0, FIR: 4.5 }
+routes:
+  - { origin: SGN, dest: HAN, distance_km: 1152, profile: homebound, is_outbound: true, eco: 1500000 }
+  - { origin: HAN, dest: SGN, distance_km: 1152, profile: homebound, is_outbound: false, eco: 1500000 }

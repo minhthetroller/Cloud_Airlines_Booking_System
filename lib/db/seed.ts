@@ -7,7 +7,8 @@ import * as schema from "./schema"
 
 config({ path: ".env.local" })
 
-const DAYS_OF_FLIGHTS = 90
+// SEED_DAYS=330 seeds the full rolling window (useful for pnpm bench:reprice)
+const DAYS_OF_FLIGHTS = Number(process.env.SEED_DAYS ?? 90)
 
 const AIRPORTS = [
   { airportcode: "HAN", airportname: "Noi Bai International Airport", city: "Hanoi", country: "Vietnam" },
@@ -113,6 +114,15 @@ const ROUTES: Array<[string, string, string[], number, number, number]> = [
   ["PQC", "HAN", ["12:40"], 130, 794, 1700000],
 ]
 
+// Legacy class -> revenue model cabin and fare family
+const LEGACY_CLASS_MAP: Record<number, { cabin: string; family: string }> = {
+  1: { cabin: "ECO", family: "SAVER" },
+  2: { cabin: "ECO", family: "FLEX" },
+  3: { cabin: "PRE", family: "PRE" },
+  4: { cabin: "BUS", family: "BUS" },
+  5: { cabin: "FIR", family: "FIR" },
+}
+
 const CLASS_PRICE_FACTOR: Record<number, number> = { 1: 1, 2: 1.3, 3: 1.8, 4: 3, 5: 4.5 }
 
 const pad = (n: number) => String(n).padStart(2, "0")
@@ -127,8 +137,17 @@ async function main() {
   const pool = new Pool({ connectionString: process.env.DATABASE_URL })
   const db = drizzle(pool, { schema })
 
+  // The seed wipes every table. Never let it run against a database with real bookings.
+  const { rows: existing } = await db.execute<{ n: number }>(sql`select count(*)::int as n from bookings`)
+  if (existing[0].n > 0 && process.env.SEED_FORCE !== "1") {
+    console.error(`Refusing to seed: ${existing[0].n} bookings exist. This seed TRUNCATEs every table (dev only).`)
+    console.error("Set SEED_FORCE=1 to wipe a local dev database anyway.")
+    process.exit(1)
+  }
+
   await db.execute(sql`
     truncate table payments, tickets, passengers, bookings, sessions, users, customers,
+      pricing_dirty, current_ladders, fare_ladders,
       flightprices, flights, seats, airplanes, airplanetypes, ticketclasses, airports
     restart identity cascade
   `)
@@ -136,7 +155,15 @@ async function main() {
   await db.insert(schema.airports).values(AIRPORTS)
   await db
     .insert(schema.ticketclasses)
-    .values(TICKET_CLASSES.map((c) => ({ ...c, reissuefeedefaultcurr: "VND", refundfeedefaultcurr: "VND" })))
+    .values(
+      TICKET_CLASSES.map((c) => ({
+        ...c,
+        reissuefeedefaultcurr: "VND",
+        refundfeedefaultcurr: "VND",
+        cabin_code: LEGACY_CLASS_MAP[c.classid].cabin,
+        family_code: LEGACY_CLASS_MAP[c.classid].family,
+      })),
+    )
 
   const seatRows: Array<{ seatnumber: string; classid: number; seattype: string }> = []
   for (let row = 1; row <= 29; row++) {

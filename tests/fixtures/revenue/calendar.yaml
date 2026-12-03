@@ -1,0 +1,65 @@
+# Templates for generated holidays (calendar.build). Dates relative to the holiday day:
+# start = day + start_offset, end = day + end_offset. Lunar ones use the Vietnamese lunar calendar.
+horizon_years: 2
+
+holidays:
+  - key: tet
+    name: Tet Nguyen Dan
+    lunar: { day: 1, month: 1 }
+    start_offset: -1      # New Year's Eve
+    end_offset: 4
+    pre_days: 10
+    post_days: 8
+    cheap_cut_n: 2
+    mults:
+      homebound: { peak: 1.60, counter: 0.85 }
+      leisure: { peak: 1.40, counter: 1.20 }
+      neutral: { peak: 1.15, counter: 1.00 }
+  - key: hung-kings
+    name: Hung Kings Commemoration
+    lunar: { day: 10, month: 3 }
+    start_offset: 0
+    end_offset: 0
+    pre_days: 3
+    post_days: 3
+    cheap_cut_n: 0
+    mults:
+      homebound: { peak: 1.10, counter: 1.00 }
+      leisure: { peak: 1.20, counter: 1.05 }
+      neutral: { peak: 1.05, counter: 1.00 }
+  - key: new-year
+    name: New Year's Day
+    solar: { day: 1, month: 1 }
+    start_offset: 0
+    end_offset: 0
+    pre_days: 3
+    post_days: 2
+    cheap_cut_n: 0
+    mults:
+      homebound: { peak: 1.05, counter: 1.00 }
+      leisure: { peak: 1.20, counter: 1.05 }
+      neutral: { peak: 1.05, counter: 1.00 }
+  - key: reunification
+    name: Reunification Day and Labour Day
+    solar: { day: 30, month: 4 }
+    start_offset: 0
+    end_offset: 1         # through 1 May
+    pre_days: 4
+    post_days: 3
+    cheap_cut_n: 1
+    mults:
+      homebound: { peak: 1.25, counter: 0.95 }
+      leisure: { peak: 1.40, counter: 1.15 }
+      neutral: { peak: 1.10, counter: 1.00 }
+  - key: national-day
+    name: National Day
+    solar: { day: 2, month: 9 }
+    start_offset: -1
+    end_offset: 0
+    pre_days: 3
+    post_days: 2
+    cheap_cut_n: 1
+    mults:
+      homebound: { peak: 1.15, counter: 0.95 }
+      leisure: { peak: 1.30, counter: 1.10 }
+      neutral: { peak: 1.05, counter: 1.00 }

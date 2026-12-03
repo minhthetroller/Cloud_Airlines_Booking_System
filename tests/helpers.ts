@@ -21,6 +21,7 @@ export async function resetFixture(): Promise<Fixture> {
   await redis.flushdb()
   await db.execute(sql`
     truncate table payments, tickets, passengers, bookings, sessions, users, customers,
+      pricing_dirty, current_ladders, fare_ladders,
       flightprices, flights, seats, airplanes, airplanetypes, ticketclasses, airports
     restart identity cascade
   `)

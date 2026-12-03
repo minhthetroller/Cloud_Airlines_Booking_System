@@ -1,0 +1,19 @@
+# Routes and economy-relative base fares (VND). Base fare per cabin = economy x cabin factor
+# unless the route overrides it. profile/is_outbound drive the holiday multiplier:
+#   homebound: big city -> hometown (outbound) is packed before Tet, empty after
+#   leisure:   busy both ways on holidays
+cabin_factors: { ECO: 1.0, PRE: 1.8, BUS: 3.0, FIR: 4.5 }
+
+routes:
+  - { origin: SGN, dest: HAN, distance_km: 1152, profile: homebound, is_outbound: true, eco: 1500000 }
+  - { origin: HAN, dest: SGN, distance_km: 1152, profile: homebound, is_outbound: false, eco: 1500000 }
+  - { origin: SGN, dest: DAD, distance_km: 607, profile: homebound, is_outbound: true, eco: 950000 }
+  - { origin: DAD, dest: SGN, distance_km: 607, profile: homebound, is_outbound: false, eco: 950000 }
+  - { origin: HAN, dest: DAD, distance_km: 629, profile: homebound, is_outbound: true, eco: 900000 }
+  - { origin: DAD, dest: HAN, distance_km: 629, profile: homebound, is_outbound: false, eco: 900000 }
+  - { origin: SGN, dest: PQC, distance_km: 301, profile: leisure, is_outbound: true, eco: 800000 }
+  - { origin: PQC, dest: SGN, distance_km: 301, profile: leisure, is_outbound: false, eco: 800000 }
+  - { origin: HAN, dest: CXR, distance_km: 1035, profile: leisure, is_outbound: true, eco: 1300000 }
+  - { origin: CXR, dest: HAN, distance_km: 1035, profile: leisure, is_outbound: false, eco: 1300000 }
+  - { origin: HAN, dest: PQC, distance_km: 1278, profile: leisure, is_outbound: true, eco: 1700000 }
+  - { origin: PQC, dest: HAN, distance_km: 1278, profile: leisure, is_outbound: false, eco: 1700000 }
