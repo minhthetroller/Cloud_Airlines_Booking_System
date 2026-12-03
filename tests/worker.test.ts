@@ -4,11 +4,13 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest"
 import { db, pool } from "@/lib/db"
 import { bookings } from "@/lib/db/schema"
 import { decodeLadder, LADDER_EPOCH_KEY, ladderKey } from "@/lib/pricing/cache-codec"
-import { addDays } from "@/lib/pricing/dates"
+import { addDays, todayIct } from "@/lib/pricing/dates"
 import { redis } from "@/lib/redis/client"
 import { createBooking } from "@/lib/server/bookings"
 import { fareOptions, searchFlights } from "@/lib/server/flights"
 import { pushLadders, sweepUnsynced } from "@/worker/src/cache/ladder-cache"
+import { env } from "@/worker/src/env"
+import { priceFull } from "@/worker/src/fanout"
 import { pool as workerPool } from "@/worker/src/db"
 import { pricePlan } from "@/worker/src/handlers/price-plan"
 import { tick } from "@/worker/src/handlers/tick"
@@ -16,7 +18,7 @@ import { calendarBuild } from "@/worker/src/jobs/calendar-build"
 import { configSync } from "@/worker/src/jobs/config-sync"
 import { priceDateRange, priceDirtyFlights } from "@/worker/src/pricing/run"
 import { redis as workerRedis } from "@/worker/src/redis"
-import { count, type Fixture, makeDraft, resetFixture } from "./helpers"
+import { addDailyFlights, count, type Fixture, makeDraft, resetFixture, sellSeats } from "./helpers"
 
 let fx: Fixture
 const RANGE = ["2030-01-10", "2030-01-13"] as const
@@ -93,6 +95,87 @@ describe("pricer", () => {
     expect(a.claimed + b.claimed).toBe(2)
     const { rows } = await db.execute(sql`select count(*)::int as n from fare_ladders`)
     expect(rows[0]).toEqual({ n: 2 })
+  })
+})
+
+describe("full window (correctness over the whole rolling horizon, not a benchmark)", () => {
+  // Today is a fixed future date so every flight is ahead of now() and the run is deterministic
+  // apart from the calendar (calendar.build covers this year + 2, so the window has real holidays).
+  const today = addDays(todayIct(), 1)
+  const H = env.horizonDays
+  const last = addDays(today, H)
+
+  const windowFlights = async () =>
+    (await db.execute<{ n: number }>(sql`select count(*)::int as n from flights where dep_date between ${today}::date and ${last}::date`))
+      .rows[0].n
+  const flightAt = async (daysOut: number) =>
+    (
+      await db.execute<{ flightid: number }>(sql`
+        select flightid from flights where dep_date = ${addDays(today, daysOut)}::date and flightnumber = 'CA100'
+      `)
+    ).rows[0].flightid
+  const inputsOf = async (flightId: number) =>
+    (
+      await db.execute<{ inputs: any }>(sql`
+        select fl.inputs from current_ladders cl join fare_ladders fl using (ladder_id) where cl.flight_id = ${flightId}
+      `)
+    ).rows[0].inputs
+
+  beforeEach(async () => {
+    // One day before the window (departed side), the whole window, and one day past it
+    await addDailyFlights(addDays(today, -1), addDays(last, 1))
+    await sellSeats(await flightAt(10), 5, fx.userId) // well ahead of the pace curve
+    await db.execute(sql`truncate pricing_dirty`)
+  })
+
+  it("prices every flight in [today, today+H] exactly once, across all shards, and nothing outside", async () => {
+    const n = await windowFlights()
+    expect(n).toBe(2 * (H + 1))
+
+    const r = await priceFull("test", 4, { today })
+    expect(r.failed).toEqual([])
+    expect(r.shards).toBe(Math.ceil((H + 1) / env.shardDays))
+    expect(r).toMatchObject({ targets: n, written: n, errors: 0 })
+
+    const { rows } = await db.execute<{ inside: number; outside: number; versions: number }>(sql`
+      select
+        count(*) filter (where f.dep_date between ${today}::date and ${last}::date)::int as inside,
+        count(*) filter (where f.dep_date not between ${today}::date and ${last}::date)::int as outside,
+        (select count(*)::int from fare_ladders) as versions
+      from current_ladders cl join flights f on f.flightid = cl.flight_id
+    `)
+    expect(rows[0]).toEqual({ inside: n, outside: 0, versions: n }) // shard boundaries priced once
+  })
+
+  it("applies holidays and booking pace inside the window", async () => {
+    await priceFull("test", 4, { today })
+
+    const { rows } = await db.execute<{ holiday: number; maxEvent: number }>(sql`
+      select count(*) filter (where fl.inputs->>'eventKey' is not null)::int as holiday,
+        max((fl.inputs->>'mEvent')::numeric)::float as "maxEvent"
+      from current_ladders cl join fare_ladders fl using (ladder_id)
+    `)
+    expect(rows[0].holiday).toBeGreaterThan(0)
+    expect(rows[0].maxEvent).toBeGreaterThan(1)
+
+    const sold = await inputsOf(await flightAt(10))
+    expect(sold).toMatchObject({ daysOut: 10, sold: 5 })
+    expect(sold.rho).toBeGreaterThan(1)
+    expect((await inputsOf(await flightAt(200))).rho).toBe(1) // beyond the pace horizon
+  })
+
+  it("skips everything on a re-run and only rewrites near-term ladders the next night", async () => {
+    const first = await priceFull("test", 4, { today })
+    expect(await priceFull("test", 4, { today })).toMatchObject({ written: 0, skipped: first.targets })
+
+    const roll = await priceFull("roll", 4, { today: addDays(today, 1) })
+    expect(roll.failed).toEqual([])
+    expect(roll.written).toBeLessThan(roll.targets)
+    const { rows } = await db.execute<{ far: number }>(sql`
+      select count(*)::int as far from fare_ladders
+      where reason = 'roll' and version > 1 and (inputs->>'daysOut')::int > 121
+    `)
+    expect(rows[0].far).toBe(0) // far-out ladders depend on nothing that moves day to day (new date H+1 is version 1)
   })
 })
 

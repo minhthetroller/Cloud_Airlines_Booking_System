@@ -175,9 +175,9 @@ async function priceBatch(ctx: PricingContext, where: SQL, reason: string, today
 /**
  * Reprices every flight departing in [from, to), one transaction per departure date, so a
  * crash or retry only redoes unfinished dates (finished ones are skipped by the hash check).
+ * `today` defaults to the ICT date; tests and the bench override it to simulate a later night.
  */
-export async function priceDateRange(from: string, to: string, reason: string): Promise<PriceStats> {
-  const today = todayIct()
+export async function priceDateRange(from: string, to: string, reason: string, today = todayIct()): Promise<PriceStats> {
   const ctx = await loadPricingContext(db, from, to)
   const stats = emptyStats()
   for (let d = from; d < to; d = addDays(d, 1)) {
@@ -195,6 +195,14 @@ export async function priceDirtyFlights(limit = 500): Promise<PriceStats & { cla
   const today = todayIct()
   const stats = emptyStats()
   let claimed = 0
+  // Cheap early exit so an idle tick doesn't load the context for nothing
+  const { rows: any } = await db.execute(sql`select 1 from pricing_dirty limit 1`)
+  if (any.length === 0) return { ...stats, claimed }
+  // Load the config before taking the transaction's connection: the loader borrows several pool
+  // connections in parallel, and borrowing while holding one could exhaust the pool (each holder
+  // waiting on the others). Dates aren't known until the claim, so load every event from today on
+  // (a few rows per year); this also covers flights beyond the window.
+  const ctx = await loadPricingContext(db, today, "infinity")
   const toCache = await db.transaction(async (tx) => {
     const { rows: dirty } = await tx.execute<{ flight_id: number }>(sql`
       select flight_id from pricing_dirty order by marked_at limit ${limit} for update skip locked
@@ -208,8 +216,6 @@ export async function priceDirtyFlights(limit = 500): Promise<PriceStats & { cla
     const rows = await readTargets(tx, sql`flightid in (${ids})`)
     let committed: LadderToCache[] = []
     if (rows.length > 0) {
-      const dates = rows.map((r) => r.dep_date).sort()
-      const ctx = await loadPricingContext(tx, dates[0], dates[dates.length - 1])
       const changed = computeAll(ctx, rows, today, stats)
       committed = await commitLadders(tx, changed, "incremental", rows[0].read_at)
       stats.written += committed.length

@@ -11,8 +11,13 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
  * (3 attempts with backoff). Locally this is the fan-out; a deployed setup can put each shard
  * on a queue instead and call priceShard per message.
  */
-export async function priceFull(reason = "full", concurrency = env.shardConcurrency) {
-  const shards = pricePlan({ reason })
+export async function priceFull(
+  reason = "full",
+  concurrency = env.shardConcurrency,
+  opts: { today?: string; horizonDays?: number } = {},
+) {
+  const shards = pricePlan({ reason, ...opts })
+  const shardMs: number[] = []
   const total = emptyStats()
   const failed: string[] = []
   let next = 0
@@ -23,7 +28,9 @@ export async function priceFull(reason = "full", concurrency = env.shardConcurre
       const shard = shards[next++]
       for (let attempt = 1; ; attempt++) {
         try {
+          const t0 = performance.now()
           addStats(total, (await priceShard(shard)) as PriceStats)
+          shardMs.push(Math.round(performance.now() - t0))
           break
         } catch (err) {
           if (attempt >= 3) {
@@ -37,7 +44,14 @@ export async function priceFull(reason = "full", concurrency = env.shardConcurre
   }
   await Promise.all(Array.from({ length: Math.min(concurrency, shards.length) }, lane))
 
-  const result = { reason, shards: shards.length, failed, duration_ms: Math.round(performance.now() - started), ...total }
+  const result = {
+    reason,
+    shards: shards.length,
+    failed,
+    duration_ms: Math.round(performance.now() - started),
+    shard_ms: shardMs.sort((a, b) => a - b),
+    ...total,
+  }
   log(failed.length ? "price.full.partial" : "price.full.done", result)
   return result
 }

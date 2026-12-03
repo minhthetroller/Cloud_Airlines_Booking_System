@@ -1,3 +1,4 @@
+import { todayIct } from "@/lib/pricing/dates"
 import { pool } from "./db"
 import { priceFull } from "./fanout"
 import { jobs, type JobName } from "./handlers/jobs"
@@ -17,11 +18,11 @@ async function run(): Promise<unknown> {
     case "tick":
       return tick()
     case "price.full":
-      return priceFull(input.reason ?? "cli")
+      return priceFull(input.reason ?? "cli", undefined, { today: input.today })
     case "price.plan":
       return pricePlan(input)
     case "price.shard":
-      return priceShard({ runId: "cli", reason: "cli", ...input })
+      return priceShard({ runId: "cli", reason: "cli", today: todayIct(), ...input })
     case "config.sync":
     case "calendar.build":
     case "housekeeping":

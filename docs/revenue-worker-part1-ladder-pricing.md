@@ -260,6 +260,12 @@ Key files: `lib/db/schema.ts`, `lib/server/flights.ts`, `lib/server/bookings.ts`
 - Tet: outbound fares > counter-direction before Tet, and the reverse after.
 - Prices increase strictly with rank.
 
+**Pricer over the whole window** (`tests/worker.test.ts` → "full window")
+- 2 flights/day across [today, today+H] plus one day either side. One `priceFull` prices every flight in the window exactly once (shard boundaries included) and nothing outside it.
+- Holidays reach the ladders (`inputs.mEvent > 1`); a flight sold ahead of the curve at t = 10 gets ρ > 1; t > 120 keeps ρ = 1.
+- A re-run skips everything. A run with `today + 1` rewrites no existing ladder with t > 121.
+- This checks correctness at full range. Performance is measured by the bench below, not by vitest.
+
 **Sale-time**
 - Booking seats crosses T and the shown price steps up immediately.
 - The 20-minute quote is honoured, and the expired-quote re-confirm path works.
@@ -273,3 +279,31 @@ Key files: `lib/db/schema.ts`, `lib/server/flights.ts`, `lib/server/bookings.ts`
 - Booking totals unchanged.
 - Cheapest open price = old price.
 - Flag flips both ways under load.
+
+
+## 9. Benchmark (`pnpm bench:reprice`)
+Measures the pricer over the full window. It refuses to run if the flights don't cover at least H − 7 days.
+```
+createdb cabs_bench; DATABASE_URL=…/cabs_bench pnpm db:migrate
+DATABASE_URL=… SEED_FORCE=1 pnpm db:seed --sales      # H = WORKER_HORIZON_DAYS (330), pace-curve sales
+DATABASE_URL=… pnpm worker:cli config.sync && pnpm worker:cli calendar.build
+DATABASE_URL=… pnpm bench:reprice --fresh --roll --dirty 500 --concurrency 1,4,8
+```
+| scenario | meaning |
+|---|---|
+| fresh | every ladder deleted first, all written (worst case) |
+| steady | nothing changed: read + hash skip |
+| roll | pricing date today+1, the realistic nightly `price.full` |
+| dirty | N flights marked dirty, drained like the 5-minute tick |
+
+**Baseline** (2026-12-03, local Docker Postgres 15 on an Apple-silicon Mac; 6,620 flights × 4 cabins = 26.4k ladders, 83k sold tickets, 12 shards of 28 days):
+
+| scenario | conc. 1 | conc. 4 | conc. 8 |
+|---|---|---|---|
+| fresh (26.4k written) | 2.27 s | 0.68 s | 0.52 s |
+| steady (0 written) | 0.58 s | 0.22 s | 0.20 s |
+| roll (3.0k written) | 0.81 s | 0.28 s | 0.23 s |
+| dirty 500 flights, no new sales (0 written) | 26 ms (1 tick) | | |
+
+- The real window is ~26k ladders (one jsonb snapshot per flight × cabin), not the ~200k rows estimated in section 1. A full nightly reprice takes seconds, not minutes.
+- RDS adds network latency per query (one query batch per departure date). Re-run the bench against RDS before sizing the worker.

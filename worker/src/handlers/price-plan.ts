@@ -7,6 +7,7 @@ export interface Shard {
   reason: string
   from: string // inclusive, YYYY-MM-DD
   to: string // exclusive
+  today: string // pricing date: days-to-departure is measured from it
 }
 
 /**
@@ -21,7 +22,7 @@ export function pricePlan(input: { reason?: string; today?: string; horizonDays?
   const shards: Shard[] = []
   for (let from = today; from < end; from = addDays(from, size)) {
     const to = addDays(from, size)
-    shards.push({ runId, reason: input.reason ?? "full", from, to: to < end ? to : end })
+    shards.push({ runId, reason: input.reason ?? "full", from, to: to < end ? to : end, today })
   }
   return shards
 }

@@ -129,3 +129,45 @@ export async function count(table: "bookings" | "customers" | "passengers" | "ti
   const { rows } = await db.execute<{ n: number }>(sql`select count(*)::int as n from ${sql.identifier(table)} where ${where}`)
   return rows[0].n
 }
+
+/**
+ * Adds the fixture's two routes (HAN-SGN 06:00, SGN-HAN 08:45) on every date in [from, to], so
+ * the pricer can be run over a whole rolling window. Reuses the fixture's aircraft.
+ */
+export async function addDailyFlights(from: string, to: string) {
+  const { rows } = await db.execute<{ n: number }>(sql`
+    insert into flights (flightnumber, departureairportcode, arrivalairportcode, departuredatetime, arrivaldatetime,
+      travelmiles, airplaneid, status)
+    select r.num, r.org, r.dst, d::date + r.dep, d::date + r.dep + interval '130 minutes', 716,
+      (select min(airplaneid) from airplanes), 'Scheduled'
+    from generate_series(${from}::date, ${to}::date, interval '1 day') d
+    cross join (values ('CA100', 'HAN', 'SGN', time '06:00'), ('CA110', 'SGN', 'HAN', time '08:45')) r(num, org, dst, dep)
+    on conflict do nothing
+    returning 1
+  `)
+  return rows.length
+}
+
+/** Confirmed tickets on the first `seats` sellable seats of a flight, without the booking flow. */
+export async function sellSeats(flightId: number, seats: number, userId: number) {
+  await db.execute(sql`
+    with b as (
+      insert into bookings (bookingstatus, totalprice, bookingreference, userid)
+      values ('Confirmed', 0, upper(substr(md5(random()::text), 1, 6)), ${userId})
+      returning bookingid
+    ), p as (
+      insert into passengers (customerid, bookingid)
+      select (select customerid from users where userid = ${userId}), bookingid from b
+      returning passengerid, bookingid
+    ), s as (
+      select s.seatid, s.classid from seats s
+      join airplanes a on a.airplanetypeid = s.airplanetypeid
+      join flights f on f.airplaneid = a.airplaneid and f.flightid = ${flightId}
+      where s.seattype <> 'blocked' order by s.seatid limit ${seats}
+    )
+    insert into tickets (bookingid, flightid, passengerid, seatid, classid, status, ticketprice, ticketnumber)
+    select p.bookingid, ${flightId}, p.passengerid, s.seatid, s.classid, 'Confirmed', 0,
+      'T' || ${flightId} || '-' || s.seatid
+    from p cross join s
+  `)
+}

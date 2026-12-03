@@ -3,12 +3,19 @@ import bcrypt from "bcryptjs"
 import { sql } from "drizzle-orm"
 import { drizzle } from "drizzle-orm/node-postgres"
 import { Pool } from "pg"
+import { loadRoutesConfig } from "../../worker/src/config/load"
+import { addDays, isoWeekday, parseDate, todayIct } from "../pricing/dates"
 import * as schema from "./schema"
 
 config({ path: ".env.local" })
 
-// SEED_DAYS=330 seeds the full rolling window (useful for pnpm bench:reprice)
-const DAYS_OF_FLIGHTS = Number(process.env.SEED_DAYS ?? 90)
+// pnpm db:seed [--sales]
+// Flights cover the worker's whole rolling window [today, today + H] (ICT), H = WORKER_HORIZON_DAYS
+// (default 330, doc Part 2 §5.1), so pricing and the bench see the same window production does.
+// SEED_DAYS overrides H for a smaller dev database. --sales adds synthetic confirmed tickets that
+// follow the booking-pace curve, so seats sold and the pace adjustment are realistic.
+const HORIZON_DAYS = Number(process.env.SEED_DAYS ?? process.env.WORKER_HORIZON_DAYS ?? 330)
+const WITH_SALES = process.argv.includes("--sales")
 
 const AIRPORTS = [
   { airportcode: "HAN", airportname: "Noi Bai International Airport", city: "Hanoi", country: "Vietnam" },
@@ -98,21 +105,35 @@ function classForRow(row: number): number {
   return 1
 }
 
-// [from, to, departure times, block minutes, miles, base price in VND]
-const ROUTES: Array<[string, string, string[], number, number, number]> = [
-  ["HAN", "SGN", ["06:00", "12:30", "19:15"], 130, 716, 1500000],
-  ["SGN", "HAN", ["08:45", "15:00", "21:30"], 130, 716, 1500000],
-  ["HAN", "DAD", ["07:10", "16:40"], 80, 391, 900000],
-  ["DAD", "HAN", ["09:20", "18:50"], 80, 391, 900000],
-  ["SGN", "DAD", ["06:30", "14:20"], 85, 377, 950000],
-  ["DAD", "SGN", ["08:40", "16:30"], 85, 377, 950000],
-  ["SGN", "PQC", ["10:15"], 60, 187, 800000],
-  ["PQC", "SGN", ["12:20"], 60, 187, 800000],
-  ["HAN", "CXR", ["11:05"], 110, 643, 1300000],
-  ["CXR", "HAN", ["13:55"], 110, 643, 1300000],
-  ["HAN", "PQC", ["09:30"], 130, 794, 1700000],
-  ["PQC", "HAN", ["12:40"], 130, 794, 1700000],
+// Schedule only: [from, to, departure times, block minutes]. Flight numbers come from the order.
+// Base fares and distances come from config/revenue/routes.yaml (the worker's source of truth).
+// Part 2's schedule patterns + materializer will replace this table.
+const SCHEDULE: Array<[string, string, string[], number]> = [
+  ["HAN", "SGN", ["06:00", "12:30", "19:15"], 130],
+  ["SGN", "HAN", ["08:45", "15:00", "21:30"], 130],
+  ["HAN", "DAD", ["07:10", "16:40"], 80],
+  ["DAD", "HAN", ["09:20", "18:50"], 80],
+  ["SGN", "DAD", ["06:30", "14:20"], 85],
+  ["DAD", "SGN", ["08:40", "16:30"], 85],
+  ["SGN", "PQC", ["10:15"], 60],
+  ["PQC", "SGN", ["12:20"], 60],
+  ["HAN", "CXR", ["11:05"], 110],
+  ["CXR", "HAN", ["13:55"], 110],
+  ["HAN", "PQC", ["09:30"], 130],
+  ["PQC", "HAN", ["12:40"], 130],
 ]
+
+const KM_PER_MILE = 1.609344
+
+/** Joins the schedule with routes.yaml; a scheduled route missing from the YAML is an error. */
+function loadRoutes() {
+  const yaml = loadRoutesConfig().routes
+  return SCHEDULE.map(([from, to, times, minutes]) => {
+    const r = yaml.find((x) => x.origin === from && x.dest === to)
+    if (!r) throw new Error(`Route ${from}-${to} is scheduled but missing from config/revenue/routes.yaml`)
+    return { from, to, times, minutes, miles: Math.round(r.distance_km / KM_PER_MILE), base: r.eco }
+  })
+}
 
 // Legacy class -> revenue model cabin and fare family
 const LEGACY_CLASS_MAP: Record<number, { cabin: string; family: string }> = {
@@ -125,12 +146,10 @@ const LEGACY_CLASS_MAP: Record<number, { cabin: string; family: string }> = {
 
 const CLASS_PRICE_FACTOR: Record<number, number> = { 1: 1, 2: 1.3, 3: 1.8, 4: 3, 5: 4.5 }
 
-const pad = (n: number) => String(n).padStart(2, "0")
-
-function localTimestamp(day: Date, time: string, addMinutes = 0): string {
+/** Local (ICT) timestamp `YYYY-MM-DD HH:MM:00` for a date + time + offset, independent of the host time zone. */
+function localTimestamp(day: string, time: string, addMinutes = 0): string {
   const [h, m] = time.split(":").map(Number)
-  const d = new Date(day.getFullYear(), day.getMonth(), day.getDate(), h, m + addMinutes)
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:00`
+  return new Date(parseDate(day) + (h * 60 + m + addMinutes) * 60_000).toISOString().slice(0, 16).replace("T", " ") + ":00"
 }
 
 async function main() {
@@ -191,13 +210,15 @@ async function main() {
     )
     .returning()
 
-  const today = new Date()
+  const routes = loadRoutes()
+  const today = todayIct()
   const flightRows: Array<typeof schema.flights.$inferInsert> = []
   const basePrices: number[] = []
-  for (let offset = -1; offset < DAYS_OF_FLIGHTS; offset++) {
-    const day = new Date(today.getFullYear(), today.getMonth(), today.getDate() + offset)
-    const weekend = day.getDay() === 0 || day.getDay() === 6
-    ROUTES.forEach(([from, to, times, minutes, miles, base], routeIndex) => {
+  // Yesterday (departed history) through today + H inclusive: the same dates pricePlan covers
+  for (let offset = -1; offset <= HORIZON_DAYS; offset++) {
+    const day = addDays(today, offset)
+    const weekend = isoWeekday(day) >= 6
+    routes.forEach(({ from, to, times, minutes, miles, base }, routeIndex) => {
       times.forEach((time, timeIndex) => {
         flightRows.push({
           flightnumber: `CA${100 + routeIndex * 10 + timeIndex}`,
@@ -270,10 +291,57 @@ async function main() {
     })
   }
 
+  const sales = WITH_SALES ? await seedSales(db) : 0
+
   console.log(
-    `Seeded ${AIRPORTS.length} airports, ${seatRows.length} seats, ${flightRows.length} flights, ${priceRows.length} prices, ${people.length} users`,
+    `Seeded ${AIRPORTS.length} airports, ${seatRows.length} seats, ${flightRows.length} flights ` +
+      `(${addDays(today, -1)}..${addDays(today, HORIZON_DAYS)}), ${priceRows.length} prices, ${people.length} users, ${sales} sold tickets`,
   )
   await pool.end()
+}
+
+/**
+ * Synthetic sales: each future flight gets one confirmed booking whose tickets fill the cabin to
+ * the pace curve of doc 4.4 (LF = 0.85·e^(−t/30)) times ±40% noise, on randomly chosen seats.
+ * Bookings, passengers and tickets go in one statement (FK checks run at statement end).
+ */
+async function seedSales(db: ReturnType<typeof drizzle<typeof schema>>): Promise<number> {
+  const { rows } = await db.execute<{ n: number }>(sql`
+    with target as materialized (
+      select f.flightid, f.airplanetypeid,
+        least(1.0, 0.85 * exp(-(f.dep_date - (now() at time zone 'Asia/Ho_Chi_Minh')::date) / 30.0) * (0.6 + random() * 0.8)) as lf,
+        nextval(pg_get_serial_sequence('bookings', 'bookingid')) as bookingid,
+        nextval(pg_get_serial_sequence('passengers', 'passengerid')) as passengerid
+      from flights f
+      where f.dep_date >= (now() at time zone 'Asia/Ho_Chi_Minh')::date and f.status = 'Scheduled'
+    ), picked as (
+      select t.flightid, t.bookingid, t.passengerid, s.seatid, s.classid, fp.price,
+        row_number() over (partition by t.flightid order by random()) as n,
+        count(*) over (partition by t.flightid) as cap, t.lf
+      from target t
+      join seats s on s.airplanetypeid = t.airplanetypeid and s.seattype <> 'blocked'
+      left join flightprices fp on fp.flightid = t.flightid and fp.classid = s.classid
+    ), sold as (
+      select * from picked where n <= round(lf * cap)
+    ), b as (
+      insert into bookings (bookingid, bookingstatus, totalprice, bookingreference, userid)
+      select bookingid, 'Confirmed', sum(coalesce(price, 0)), upper(lpad(to_hex(bookingid), 6, '0')), (select min(userid) from users)
+      from sold group by bookingid
+    ), p as (
+      insert into passengers (passengerid, customerid, bookingid)
+      select distinct passengerid, (select min(customerid) from customers), bookingid from sold
+    ), t as (
+      insert into tickets (bookingid, flightid, passengerid, seatid, classid, status, ticketprice, ticketnumber)
+      select bookingid, flightid, passengerid, seatid, classid, 'Confirmed', coalesce(price, 0),
+        'SD' || lpad((row_number() over ())::text, 10, '0')
+      from sold
+      returning 1
+    )
+    select count(*)::int as n from t
+  `)
+  // The tickets trigger marked every sold flight dirty; the first full reprice covers them anyway
+  await db.execute(sql`truncate pricing_dirty`)
+  return rows[0].n
 }
 
 main().catch((err) => {
