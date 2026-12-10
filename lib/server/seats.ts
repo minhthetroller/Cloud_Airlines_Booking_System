@@ -4,7 +4,7 @@ import { and, asc, eq, inArray, ne, sql } from "drizzle-orm"
 import { db } from "@/lib/db"
 import { airplanes, airplanetypes, flights, seats, tickets } from "@/lib/db/schema"
 import { acquireSeatHolds, heldSeatIds, releaseSeatHolds } from "@/lib/redis/seat-holds"
-import { expireStaleBookings } from "./bookings"
+import { expireStaleBookings, expireStaleBookingsInBackground } from "./bookings"
 import { HttpError } from "./http"
 
 export const SEAT_TAKEN_MESSAGE = "One or more selected seats are no longer available"
@@ -26,7 +26,8 @@ export async function soldSeatIds(flightId: number, among?: number[]): Promise<n
 
 /** Seat layout of the flight's aircraft with each seat flagged as occupied when sold or held. */
 export async function getSeatMap(flightId: number) {
-  await expireStaleBookings()
+  // Expiry belongs to the worker; this only covers the worker being down, at most once a minute
+  expireStaleBookingsInBackground()
 
   const [airplaneType] = await db
     .select({
@@ -79,8 +80,9 @@ export async function holdSeats(draftId: string, flightId: number, seatIds: numb
       throw new HttpError(400, "Invalid seat selection")
     }
 
-    await expireStaleBookings()
-    const sold = await soldSeatIds(flightId, unique)
+    let sold = await soldSeatIds(flightId, unique)
+    // A sold seat may belong to an abandoned booking not expired yet: expire this flight's and recheck
+    if (sold.length > 0 && (await expireStaleBookings(undefined, [flightId])) > 0) sold = await soldSeatIds(flightId, unique)
     if (sold.length > 0) throw new HttpError(409, SEAT_TAKEN_MESSAGE, { conflictSeatIds: sold })
 
     const taken = await acquireSeatHolds(draftId, flightId, unique)

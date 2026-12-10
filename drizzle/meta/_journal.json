@@ -8,6 +8,20 @@
       "when": 1794319625647,
       "tag": "0000_dizzy_triathlon",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796184330194,
+      "tag": "0001_revenue_model",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796184330572,
+      "tag": "0002_revenue_triggers_backfill",
+      "breakpoints": true
     }
   ]
 }

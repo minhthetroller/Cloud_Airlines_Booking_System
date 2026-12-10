@@ -7,8 +7,11 @@ import { db, type Db, type Tx } from "@/lib/db"
 import { airplanes, bookings, customers, flightprices, flights, passengers, payments, seats, tickets } from "@/lib/db/schema"
 import { loadDraft, patchDraft } from "@/lib/redis/booking-draft"
 import { redis } from "@/lib/redis/client"
+import { loadQuotes, type Quote } from "@/lib/redis/quotes"
+import { expirePendingBookings } from "@/lib/booking/expire"
 import { acquireSeatHolds, missingSeatHolds, releaseAllSeatHolds } from "@/lib/redis/seat-holds"
 import type { SessionUser } from "./auth"
+import { currentClassPrices, pricingSource } from "./flights"
 import { HttpError, isUniqueViolation } from "./http"
 
 // How long a Pending booking keeps its seats while the customer pays
@@ -33,21 +36,21 @@ const emptyToNull = (value?: string | null) => (value && value.trim() ? value.tr
 /**
  * Pending bookings past their payment deadline lose their seats: the booking becomes Expired
  * and its tickets Cancelled, which frees the (flight, seat) pairs in the partial unique index.
+ * The revenue worker runs this every minute; with flightIds only bookings on those flights are
+ * expired (the fallback when a seat conflict may be caused by an abandoned booking).
  */
-export async function expireStaleBookings(executor: Db | Tx = db): Promise<void> {
-  await executor.execute(sql`
-    with expired as (
-      update bookings set bookingstatus = 'Expired'
-      where bookingstatus = 'Pending' and expiresat is not null and expiresat < now()
-      returning bookingid
-    ), cancelled_tickets as (
-      update tickets set status = 'Cancelled'
-      where bookingid in (select bookingid from expired) and status <> 'Cancelled'
-      returning ticketid
-    )
-    update payments set paymentstatus = 'Expired'
-    where bookingid in (select bookingid from expired) and paymentstatus = 'Pending'
-  `)
+export async function expireStaleBookings(executor: Db | Tx = db, flightIds?: number[]): Promise<number> {
+  return expirePendingBookings(executor, flightIds)
+}
+
+// Last resort while the worker is down: reads trigger at most one expiry per minute per process,
+// in the background, so no request waits on a write.
+let lastBackgroundExpiry = 0
+export function expireStaleBookingsInBackground(): void {
+  const now = Date.now()
+  if (now - lastBackgroundExpiry < 60_000) return
+  lastBackgroundExpiry = now
+  expirePendingBookings(db).catch((err) => console.error("Background booking expiry failed:", err))
 }
 
 /** Reuses the customer record of a known person, otherwise creates one. */
@@ -102,6 +105,8 @@ interface Leg {
   flightId: number
   price: number
   seatIds: number[]
+  // Ladder pricing: the quote (or freshly computed fare) the price was validated against
+  fare?: Pick<Quote, "family" | "bucket" | "ladderId">
 }
 
 function draftLegs(draft: BookingDraft): Leg[] {
@@ -169,34 +174,47 @@ export async function createBooking(draftId: string, user: SessionUser | null): 
     const passengerCount = draft.passengers.length
     const primary = draft.passengers[0]
 
-    // The draft must still own every seat lock. An expired lock is retaken if the seat is still free.
+    // Seats are locked here, first come first served: picking them earlier does not lock them.
+    // If any seat is already locked by another booking, nothing stays locked for this one.
     for (const leg of legs) {
       const missing = await missingSeatHolds(draftId, leg.flightId, leg.seatIds)
       if (missing.length > 0) {
         const taken = await acquireSeatHolds(draftId, leg.flightId, missing)
-        if (taken.length > 0) throw new HttpError(409, SEAT_TAKEN_MESSAGE, { conflictSeatIds: taken })
+        if (taken.length > 0) {
+          await releaseAllSeatHolds(draftId)
+          throw new HttpError(409, SEAT_TAKEN_MESSAGE, { conflictSeatIds: taken, conflictFlightId: leg.flightId })
+        }
       }
     }
 
-    let created: CreatedBooking
-    try {
-      created = await db.transaction(async (tx) => {
-        await expireStaleBookings(tx)
+    // Ladder pricing: the price must match a live 20-minute quote, or today's price for the class
+    if (pricingSource() === "ladder") {
+      for (const leg of legs) {
+        const quote = (await loadQuotes(draftId, leg.flightId)).find((q) => q.amount === leg.price)
+        const fare = quote ?? (await currentClassPrices(leg.flightId, passengerCount)).find((q) => q.amount === leg.price)
+        if (!fare) throw new HttpError(409, "The fare has changed. Please review the new price and confirm again.")
+        leg.fare = { family: fare.family, bucket: fare.bucket, ladderId: fare.ladderId }
+      }
+    }
 
+    const insertBooking = () => db.transaction(async (tx) => {
         // Fares and seats are re-read from the database, the draft only says which ones were picked
-        const priceRows = await tx
-          .select({ flightid: flightprices.flightid, price: flightprices.price })
-          .from(flightprices)
-          .where(
-            inArray(
-              flightprices.flightid,
-              legs.map((l) => l.flightId),
-            ),
-          )
+        const priceRows =
+          pricingSource() === "ladder"
+            ? []
+            : await tx
+                .select({ flightid: flightprices.flightid, price: flightprices.price })
+                .from(flightprices)
+                .where(
+                  inArray(
+                    flightprices.flightid,
+                    legs.map((l) => l.flightId),
+                  ),
+                )
 
         const seatClass = new Map<number, number>()
         for (const leg of legs) {
-          if (!priceRows.some((p) => p.flightid === leg.flightId && p.price === leg.price)) {
+          if (!leg.fare && !priceRows.some((p) => p.flightid === leg.flightId && p.price === leg.price)) {
             throw new HttpError(409, "The selected fare is no longer available. Please search again.")
           }
           const seatRows = await tx
@@ -286,15 +304,33 @@ export async function createBooking(draftId: string, user: SessionUser | null): 
               status: "Pending" as const,
               ticketprice: leg.price,
               ticketnumber: numbers[legIndex * passengerCount + i],
+              bucket_code: leg.fare?.bucket ?? null,
+              ladder_id: leg.fare?.ladderId ?? null,
             })),
           ),
         )
 
-        return { bookingId: booking.bookingid, bookingReference, totalPrice }
+        return { bookingId: booking.bookingid, bookingReference, totalPrice } as CreatedBooking
       })
+
+    let created: CreatedBooking
+    try {
+      created = await insertBooking()
     } catch (err) {
-      if (isUniqueViolation(err, "tickets_flight_seat_active_uq")) throw new HttpError(409, SEAT_TAKEN_MESSAGE)
-      throw err
+      if (!isUniqueViolation(err, "tickets_flight_seat_active_uq")) throw err
+      // The seat may belong to an abandoned booking the worker has not expired yet: expire
+      // bookings on these flights only and try once more
+      const freed = await expireStaleBookings(
+        db,
+        legs.map((l) => l.flightId),
+      )
+      if (freed === 0) throw new HttpError(409, SEAT_TAKEN_MESSAGE)
+      try {
+        created = await insertBooking()
+      } catch (retryErr) {
+        if (isUniqueViolation(retryErr, "tickets_flight_seat_active_uq")) throw new HttpError(409, SEAT_TAKEN_MESSAGE)
+        throw retryErr
+      }
     }
 
     // Tickets now guard the seats, the temporary locks are no longer needed

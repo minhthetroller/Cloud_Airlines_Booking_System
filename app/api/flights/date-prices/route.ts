@@ -8,11 +8,12 @@ const query = z.object({
   start: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   days: z.coerce.number().int().min(1).max(31).default(7),
   classId: z.coerce.number().int().min(1).max(5).default(1),
+  passengers: z.coerce.number().int().min(1).max(9).default(1),
 })
 
 export const dynamic = "force-dynamic"
 
 export const GET = route(async (request) => {
-  const { from, to, start, days, classId } = query.parse(Object.fromEntries(new URL(request.url).searchParams))
-  return { dates: await datePrices(from, to, start, days, classId) }
+  const { from, to, start, days, classId, passengers } = query.parse(Object.fromEntries(new URL(request.url).searchParams))
+  return { dates: await datePrices(from, to, start, days, classId, passengers) }
 })

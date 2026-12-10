@@ -8,17 +8,18 @@ const query = z.object({
   to: z.string().length(3),
   departDate: day,
   returnDate: day.optional(),
+  passengers: z.coerce.number().int().min(1).max(9).default(1),
 })
 
 export const dynamic = "force-dynamic"
 
 export const GET = route(async (request) => {
   const params = Object.fromEntries(new URL(request.url).searchParams)
-  const { from, to, departDate, returnDate } = query.parse({ ...params, returnDate: params.returnDate || undefined })
+  const { from, to, departDate, returnDate, passengers } = query.parse({ ...params, returnDate: params.returnDate || undefined })
 
   const [departure, returning] = await Promise.all([
-    searchFlights(from, to, departDate),
-    returnDate ? searchFlights(to, from, returnDate) : Promise.resolve([]),
+    searchFlights(from, to, departDate, passengers),
+    returnDate ? searchFlights(to, from, returnDate, passengers) : Promise.resolve([]),
   ])
   return { departure, return: returning }
 })
