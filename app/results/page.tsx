@@ -15,6 +15,10 @@ import { api } from "@/lib/api/client"
 import { useAppDispatch } from "@/lib/store/hooks"
 import { clearSeats, setPassengerDetails as storePassengerDetails, setSelectedFlights } from "@/lib/store/slices/bookingSlices"
 import {NavigateOptions} from "next/dist/shared/lib/app-router-context.shared-runtime";
+import { todayIct } from "@/lib/pricing/dates"
+
+// Dates are yyyy-MM-dd, so string order is calendar order
+const isPastDate = (ymd: string) => ymd < todayIct()
 
 interface Airport {
   airportcode: string
@@ -131,10 +135,17 @@ function ResultsPageContent() {
         return
       }
 
-      setLoading(true)
       setError(null)
       setDepartureResults([])
       setReturnResults([])
+
+      // Never query the server for a departure date that is already in the past
+      if (isPastDate(format(new Date(departDate), "yyyy-MM-dd"))) {
+        setLoading(false)
+        return
+      }
+
+      setLoading(true)
 
       try {
         console.log("Searching for flights:", { from, to, departDate })
@@ -275,15 +286,23 @@ function ResultsPageContent() {
         }
       })
 
-      // Lowest price and flight count for the whole week in one request
+      // Only today and future dates are sent to the server; past dates are never queried
+      const validDates = formattedDates.filter((d) => !isPastDate(d.formattedDate))
+      if (validDates.length === 0) {
+        setDates(formattedDates)
+        return
+      }
+
+      // Lowest price and flight count for the valid days in one request
       const { dates: dayRows } = await api.get<{
         dates: Array<{ date: string; price: number | null; flightCount: number }>
       }>(
-        `/api/flights/date-prices?from=${from}&to=${to}&start=${formattedDates[0].formattedDate}&days=${formattedDates.length}&classId=${classId}`,
+        `/api/flights/date-prices?from=${from}&to=${to}&start=${validDates[0].formattedDate}&days=${validDates.length}&classId=${classId}`,
       )
       const byDate = new Map(dayRows.map((row) => [row.date, row]))
 
       const datesWithPrices = formattedDates.map((dateObj) => {
+        if (isPastDate(dateObj.formattedDate)) return dateObj
         const row = byDate.get(dateObj.formattedDate)
         const flightCount = row?.flightCount ?? 0
 
@@ -319,22 +338,29 @@ function ResultsPageContent() {
   }, [from, to, selectedDate, selectedClass])
 
   // Generate dates for the date selector
+  // Earliest window center is today, so the bar never shifts into a fully past week
+  const isAtEarliestWindow = isPastDate(format(subDays(selectedDate, 1), "yyyy-MM-dd"))
+
   const handlePreviousDays = () => {
-    const newSelectedDate = subDays(selectedDate, 7)
+    if (isAtEarliestWindow) return
+    const today = parseISO(todayIct())
+    const shifted = subDays(selectedDate, 7)
+    const newSelectedDate = shifted < today ? today : shifted
     setSelectedDate(newSelectedDate)
 
     // Create a loading state for the dates with flightCount = -1
     const loadingDates = Array.from({ length: 7 }, (_, i) => {
       const date = addDays(newSelectedDate, i - 3)
+      const formattedDate = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(
+        date.getDate(),
+      ).padStart(2, "0")}`
       return {
         date,
         day: format(date, "EEE"),
         dayOfMonth: format(date, "MMM d"),
         price: null,
-        formattedDate: `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(
-          date.getDate(),
-        ).padStart(2, "0")}`,
-        flightCount: -1, // Use -1 to indicate loading
+        formattedDate,
+        flightCount: isPastDate(formattedDate) ? 0 : -1, // -1 = loading; past dates are never fetched
       }
     })
     setDates(loadingDates)
@@ -347,15 +373,16 @@ function ResultsPageContent() {
     // Create a loading state for the dates with flightCount = -1
     const loadingDates = Array.from({ length: 7 }, (_, i) => {
       const date = addDays(newSelectedDate, i - 3)
+      const formattedDate = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(
+        date.getDate(),
+      ).padStart(2, "0")}`
       return {
         date,
         day: format(date, "EEE"),
         dayOfMonth: format(date, "MMM d"),
         price: null,
-        formattedDate: `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(
-          date.getDate(),
-        ).padStart(2, "0")}`,
-        flightCount: -1, // Use -1 to indicate loading
+        formattedDate,
+        flightCount: isPastDate(formattedDate) ? 0 : -1, // -1 = loading; past dates are never fetched
       }
     })
     setDates(loadingDates)
@@ -668,6 +695,9 @@ function ResultsPageContent() {
 
   // Adding a new function to handle date selection
   const handleDateSelection = (date: DateOption) => {
+    // Past dates are not selectable
+    if (isPastDate(date.formattedDate)) return
+
     // Don't show skeleton loading if there are no flights for this date
     if (date.flightCount === 0) {
       setLoading(false)
@@ -728,7 +758,11 @@ function ResultsPageContent() {
         {/* Date selector */}
         <section className="mb-6 overflow-hidden rounded-lg bg-white">
           <div className="flex items-center justify-between bg-gray-100 px-4 py-3 text-[#0f2d3c]">
-            <button onClick={handlePreviousDays} className="flex items-center gap-1 text-sm font-medium">
+            <button
+              onClick={handlePreviousDays}
+              disabled={isAtEarliestWindow}
+              className="flex items-center gap-1 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-50"
+            >
               <ChevronLeft size={16} />
               Previous 7 days
             </button>
@@ -743,13 +777,21 @@ function ResultsPageContent() {
               // Check if this date matches the search date (departDate)
               const searchDateObj = departDate ? new Date(departDate) : new Date()
               const isSelected = date.formattedDate === format(searchDateObj, "yyyy-MM-dd")
+              const isPast = isPastDate(date.formattedDate)
               return (
                 <button
                   key={date.dayOfMonth}
-                  className={`cursor-pointer p-4 text-center ${
-                    isSelected ? "bg-[#3a2d4c] text-white" : "bg-[#f8f0ff] text-[#0f2d3c] hover:bg-[#e8e0ef]"
+                  disabled={isPast}
+                  className={`p-4 text-center ${
+                    isSelected
+                      ? `bg-[#3a2d4c] text-white ${isPast ? "cursor-not-allowed" : "cursor-pointer"}`
+                      : isPast
+                        ? "cursor-not-allowed bg-[#f8f0ff] text-gray-400"
+                        : "cursor-pointer bg-[#f8f0ff] text-[#0f2d3c] hover:bg-[#e8e0ef]"
                   }`}
-                  onClick={() => handleDateSelection(date)}
+                  onClick={() => {
+                    if (!isPast) handleDateSelection(date)
+                  }}
                 >
                   <div className="font-medium">
                     {date.day}, {date.dayOfMonth}
